@@ -1,0 +1,371 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 6 圖與樹 · 離散數學</title><link rel="stylesheet" href="lib/shell.css"></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+/* ---------- 共用工具 ---------- */
+function cyStyle(ctx){
+  const c={ink:ctx.cssVar('--ink'),card:ctx.cssVar('--card'),accent:ctx.cssVar('--accent'),muted:ctx.cssVar('--muted'),hi:ctx.cssVar('--hi'),ok:ctx.cssVar('--ok'),blue:ctx.cssVar('--blue')};
+  return [
+    {selector:'node',style:{'background-color':c.card,'border-width':2,'border-color':c.ink,'label':'data(label)','color':c.ink,'text-valign':'center','text-halign':'center','font-size':11,'font-family':'monospace','width':46,'height':46,'text-wrap':'wrap'}},
+    {selector:'edge',style:{'width':2,'line-color':c.muted,'target-arrow-color':c.muted,'curve-style':'bezier','label':'data(label)','font-size':12,'color':c.ink,'text-background-color':c.card,'text-background-opacity':1,'text-background-padding':'2px'}},
+    {selector:'edge[?directed]',style:{'target-arrow-shape':'triangle','arrow-scale':1.2,'target-distance-from-node':6}},
+    {selector:'.dim',style:{'opacity':0.18}},
+    {selector:'.hot',style:{'line-color':c.blue,'target-arrow-color':c.blue,'border-color':c.blue,'border-width':3,'width':4}},
+    {selector:'.on2',style:{'background-color':c.hi,'border-color':c.hi,'color':c.ink}},
+    {selector:'.on1',style:{'background-color':c.accent,'border-color':c.accent,'color':c.card,'line-color':c.accent,'target-arrow-color':c.accent,'width':4}}
+  ];
+}
+// 產生 Cytoscape 元素：nodes=[[id,label,x,y]], edges=[[s,t,label]]；座標乘上 S
+function mk(nodes,edges,o){
+  o=o||{}; const S=o.S||70; const els=[];
+  nodes.forEach(n=>els.push({group:'nodes',data:{id:String(n[0]),label:n[1]!=null?String(n[1]):String(n[0])},position:{x:n[2]*S,y:n[3]*S}}));
+  edges.forEach(e=>els.push({group:'edges',data:{id:e[0]+'-'+e[1],source:String(e[0]),target:String(e[1]),label:(e[2]!=null&&e[2]!=='')?String(e[2]):'',directed:!!o.directed}}));
+  return els;
+}
+const PRE={name:'preset',fit:true,padding:20,animate:false};
+// 二元樹：以堆積編號 (1 為根，子節點為 2i、2i+1) 排版
+function hx(i){const L=Math.floor(Math.log2(i));const p=i-(1<<L);return ((p+0.5)/(1<<L)-0.5)*6;}
+function hy(i){return Math.floor(Math.log2(i))*1.2;}
+const TL={1:'A',2:'B',3:'C',4:'D',5:'E',6:'G',7:'F'};   // 6-2 遍歷範例的樹
+const T7=new Set([1,2,3,4,5,6,7]);
+function treeEls(set,lab){
+  const ids=[...set].sort((a,b)=>a-b);
+  const nodes=ids.map(i=>[i,lab?lab(i):TL[i],hx(i),hy(i)]);
+  const edges=[]; ids.forEach(i=>{ if(i>1&&set.has(i>>1)) edges.push([i>>1,i]); });
+  return mk(nodes,edges,{S:50});
+}
+function drawTree(c,ctx,set,lab,marks){
+  const cy=ctx.cy(c,treeEls(set,lab),cyStyle(ctx),PRE);
+  if(marks){
+    (marks.front||[]).forEach(i=>cy.getElementById(String(i)).addClass('hot'));
+    (marks.vis||[]).forEach(i=>cy.getElementById(String(i)).addClass('on2'));
+    (marks.cur||[]).forEach(i=>cy.getElementById(String(i)).addClass('on1'));
+  }
+  return cy;
+}
+function tkids(i,set){return [2*i,2*i+1].filter(k=>set.has(k));}
+
+Shell.mount({chapter:'Chapter 6 · 圖與樹',num:'06',title:'圖與樹 (Graphs and Trees)',lead:'圖用點和線描述關係，樹是沒有環的圖，用來描述階層與分支；本章學術語、表示法、走訪與哈夫曼編碼。',
+  chips:[{t:'9 個概念'},{t:'圖論',c:'c2'},{t:'樹',c:'c3'}],
+  stats:[{k:'概念數',v:'9'},{k:'主要視覺化',v:'Cytoscape 圖 / 樹'}],
+  indexHref:'index.html',prevHref:'05-ch5-relations-functions-matrices.html',prevTitle:'Chapter 5 關係、函數與矩陣',nextHref:'07-ch7-digraphs-shortest-path.html',nextTitle:'Chapter 7 有向圖與最短路徑'},
+[
+{id:'directed-weighted',title:'有向圖與加權圖',
+ desc:['圖（graph）由「點」（節點、頂點 vertex）與「邊」（edge）組成，邊把兩個點連起來。離散數學只研究這種資料結構意義下的圖，而不是統計學中的長條圖、盒鬚圖那類統計圖表。',
+  '有向圖（directed graph）：每條邊有方向，像單行道，只能從一端走到另一端。加權圖（weighted graph）：每條邊有一個數值權重，可以代表距離、時間或費用。兩者可同時存在；Google 地圖就是有向加權圖，因為每段路可能有方向，也有長度。',
+  '下方的動畫依序加上方向與權重，最後點選 A，列出 A 的出邊。來源投影片為圖片，此例為教科書內容。'],
+ glossary:[{term:'有向圖',def:'邊有方向（箭頭），只能沿箭頭方向走。'},{term:'加權圖',def:'每條邊有一個數值，稱為權重。'},{term:'有向加權圖',def:'同時有方向與權重的圖，例如有單行道與路長的地圖。'},{term:'出邊',def:'以某點為起點的有向邊。'}],
+ cases:[{title:'日常情境：外送路線',text:['外送員的地圖上，單行道只能朝一個方向騎（有向），每段路的長度或騎車時間是權重（加權）。','把餐廳、路口畫成點，把道路畫成有向加權邊，就能用圖描述所有可行路線；第 7 章的最短路徑就是在這種圖上找權重總和最小的路線。']}],
+ build(stage,ctx){
+  const nodes=[['A','A',-2,0],['B','B',0,-1.2],['C','C',0,1.2],['D','D',2,-1.2],['E','E',2,1.2]];
+  const E=[['A','B',4],['A','C',2],['C','B',1],['B','D',5],['C','D',8],['D','E',3],['E','A',6]];
+  const outA=E.filter(e=>e[0]==='A').map(e=>e[0]+'→'+e[1]+'（權重 '+e[2]+'）');
+  ctx.stepper([
+    {caption:'無向、無權：只記錄哪兩點之間有連線。',run(c){
+      c.append(ctx.el('div',{class:'caption'}));
+      ctx.cy(c,mk(nodes,E.map(e=>[e[0],e[1]]),{directed:false}),cyStyle(ctx),PRE);}},
+    {caption:'加上方向：每條邊變成箭頭，只能順著箭頭走（有向圖）。',run(c){
+      ctx.cy(c,mk(nodes,E.map(e=>[e[0],e[1]]),{directed:true}),cyStyle(ctx),PRE);}},
+    {caption:'加上權重：每條邊標一個數字（有向加權圖，例如距離或費用）。',run(c){
+      ctx.cy(c,mk(nodes,E,{directed:true}),cyStyle(ctx),PRE);}},
+    {caption:'點選 A 的出邊：'+outA.join('、')+'。',run(c){
+      const cy=ctx.cy(c,mk(nodes,E,{directed:true}),cyStyle(ctx),PRE);
+      cy.getElementById('A').addClass('on1');
+      E.filter(e=>e[0]==='A').forEach(e=>{cy.getElementById('B').addClass('on2');cy.getElementById('C').addClass('on2');cy.getElementById(e[0]+'-'+e[1]).addClass('hot');});
+    }}
+  ]);
+ }},
+
+{id:'graph-terms',title:'圖的基本術語',
+ desc:['相鄰（adjacent）：兩點之間有一條邊，就說它們相鄰。自迴圈（loop）：一條連到自己的邊。子圖（subgraph）：由原圖的一部分點與邊組成的圖。',
+  '環（cycle）：從某點出發，沿著邊走，最後回到起點，且除了頭尾外不重複經過任何點的路徑。完全圖（complete graph）K_n：n 個點中任兩點皆相鄰，邊數為 n(n−1)/2。例題 6-1-1：5 個點有 10 條邊，100 個點有 4950 條邊，n 個點有 n(n−1)/2 條邊。',
+  '下方依序示範相鄰、自迴圈、環、子圖，並以滑桿展示 K_n 的邊數。來源投影片的圖例為圖片，此例為教科書內容。'],
+ glossary:[{term:'相鄰',def:'兩點之間有邊，兩點即相鄰。'},{term:'自迴圈',def:'連到自己的邊（loop）。'},{term:'子圖',def:'取原圖的部分點與邊所形成的圖。'},{term:'環',def:'起點與終點相同、中間不重複經過點的路徑。'},{term:'完全圖',def:'任兩點皆相鄰的圖，記作 K_n。'}],
+ cases:[{title:'日常情境：班級好友圈',text:['每位同學是一個點，兩人互相認識就連一條邊。認識的兩人相鄰；只看有沒有連線，就能判斷誰跟誰認識。','5 人團體中每兩人都互加好友，共 5×4÷2 = 10 條好友關係，這就是 K_5 的邊數。']}],
+ build(stage,ctx){
+  const nodes=[[1,'1',-1.2,-0.8],[2,'2',1.2,-0.8],[3,'3',0,0.6],[4,'4',1.6,0.6],[5,'5',3,-0.2]];
+  const E=[[1,2],[2,3],[3,1],[3,4],[4,5],[5,5]];
+  ctx.stepper([
+    {caption:'相鄰：1 與 2 之間有邊 → 1、2 相鄰；1 與 4 之間沒有邊 → 不相鄰。',run(c){
+      const cy=ctx.cy(c,mk(nodes,E),cyStyle(ctx),PRE);
+      cy.getElementById('1').addClass('on1');cy.getElementById('2').addClass('on1');cy.getElementById('1-2').addClass('hot');}},
+    {caption:'自迴圈：邊 5-5 連回點 5 自己，稱為自迴圈（loop）。',run(c){
+      const cy=ctx.cy(c,mk(nodes,E),cyStyle(ctx),PRE);
+      cy.getElementById('5').addClass('on1');cy.getElementById('5-5').addClass('hot');}},
+    {caption:'環：1 → 2 → 3 → 1 回到起點，中間沒有重複的點，構成一個環（cycle）。',run(c){
+      const cy=ctx.cy(c,mk(nodes,E),cyStyle(ctx),PRE);
+      ['1','2','3'].forEach(id=>cy.getElementById(id).addClass('on2'));
+      ['1-2','2-3','3-1'].forEach(id=>cy.getElementById(id).addClass('hot'));}},
+    {caption:'子圖：只取點 {1, 2, 3} 與它們之間的邊，其餘部分淡化，得到原圖的子圖。',run(c){
+      const cy=ctx.cy(c,mk(nodes,E),cyStyle(ctx),PRE);
+      cy.nodes().forEach(n=>{ if(!['1','2','3'].includes(n.id())) n.addClass('dim'); });
+      cy.edges().forEach(e=>{ if(!(['1','2','3'].includes(e.data('source'))&&['1','2','3'].includes(e.data('target')))) e.addClass('dim'); });}},
+    {caption:'完全圖 K_n：拖動滑桿改變 n，觀察邊數 = n(n−1)/2。',run(c){
+      const box=ctx.el('div'); const info=ctx.el('div',{class:'caption'});
+      const inp=ctx.el('input',{type:'range',min:1,max:8,value:5,style:'width:100%'});
+      c.append(inp,info,box);
+      function paint(){
+        box.innerHTML=''; const n=+inp.value; const ns=[],es=[];
+        for(let i=0;i<n;i++){const a=2*Math.PI*i/n-Math.PI/2; ns.push([i+1,String(i+1),Math.cos(a)*1.8,Math.sin(a)*1.8]);}
+        for(let i=0;i<n;i++) for(let j=i+1;j<n;j++) es.push([i+1,j+1]);
+        ctx.cy(box,mk(ns,es,{S:60}),cyStyle(ctx),PRE);
+        info.textContent='n = '+n+'：邊數 = '+(n*(n-1)/2)+'（公式 n(n−1)/2）。例題：5 點 → 10 條；100 點 → 4950 條。';
+      }
+      inp.oninput=paint; paint();
+    }}
+  ]);
+ }},
+
+{id:'isomorphism',title:'圖的同構',
+ desc:['同構（isomorphic）：若兩個圖 G1、G2 之間存在點的一一對應，使得 G1 中兩點有邊，當且僅當對應的兩點在 G2 中也有邊，就稱它們同構。同構代表連線結構完全相同，只是點的名字或畫法不同。',
+  '判斷同構必須找出一組對應關係（一一對應），並逐條檢查邊。直接看圖有時很難，所以先用點數、邊數、度數（每點連到幾條邊）等不變量排除不可能的情況：只要度數序列不同就一定不同構；但度數相同也不保證同構，仍需實際配對。',
+  '下方示範兩個看起來不同的 4 點圖：a→1、b→3、c→2、d→4 是一組對應，並逐邊檢查；最後用一個反例說明點數與邊數相同仍可能不同構。來源投影片的圖例為圖片，此例為教科書內容。'],
+ glossary:[{term:'同構',def:'兩圖之間存在保持邊關係的一一對應。'},{term:'一一對應（雙射）',def:'點與點互相配對，每個點恰好對應一個點。'},{term:'度數',def:'與某點相連的邊數。'},{term:'不變量',def:'同構的圖必定相同的性質，例如點數、邊數、度數序列。'},{term:'二分完全圖',def:'點集可分成兩組，兩組之間任兩點皆相連的圖（投影片 Bipartite Complete Graph）。'}],
+ cases:[{title:'日常情境：兩張捷運路線圖',text:['兩張路線圖畫法不同，但每個站與站之間的連線完全一樣，就是同構：把站名換一換就能完全對上。','若其中一張多了一條轉乘線，連線結構就不同了，即使站數相同也不同構。']}],
+ build(stage,ctx){
+  const G1n=[['a','a (2)',-1,-1],['b','b (2)',1,-1],['c','c (2)',1,1],['d','d (2)',-1,1]];
+  const G1e=[['a','b'],['b','c'],['c','d'],['d','a']];
+  const G2n=[['1','1',0,-1.2],['3','3',1.2,0],['2','2',0,1.2],['4','4',-1.2,0]];
+  const G2e=[['1','3'],['3','2'],['2','4'],['4','1']];
+  const G3n=[['x','x (2)',-1,0.5],['y','y (2)',1,0.5],['z','z (3)',0,-0.8],['w','w (1)',0,-2]];
+  const G3e=[['x','y'],['y','z'],['z','x'],['z','w']];
+  const plain1=G1n.map(n=>[n[0],n[0],n[2],n[3]]), plain2=G2n.map(n=>[n[0],n[0],n[2],n[3]]);
+  let cy1,cy2;
+  function pair(c){
+    const row=ctx.el('div',{style:'display:flex;gap:10px;flex-wrap:wrap'});
+    const a=ctx.el('div',{style:'flex:1 1 220px;min-width:200px'}), b=ctx.el('div',{style:'flex:1 1 220px;min-width:200px'});
+    row.append(a,b); c.append(row); return [a,b];
+  }
+  const sheetOf=()=>cyStyle(ctx);
+  ctx.stepper([
+    {caption:'兩個圖畫法不同，但都是 4 個點、4 條邊。是否同構？需要找一組一一對應來判斷。',run(c){
+      const [a,b]=pair(c);
+      cy1=ctx.cy(a,mk(G1n.map(n=>[n[0],n[0],n[2],n[3]]),G1e,{}),sheetOf(),PRE);
+      cy2=ctx.cy(b,mk(G2n.map(n=>[n[0],n[0],n[2],n[3]]),G2e,{}),sheetOf(),PRE);
+    }},
+    {caption:'配對：a↔1、b↔3、c↔2、d↔4。每個點恰好對應一個點，兩側以相同顏色標示。',run(c){
+      const [a,b]=pair(c);
+      cy1=ctx.cy(a,mk(G1n.map(n=>[n[0],n[0],n[2],n[3]]),G1e,{}),sheetOf(),PRE);
+      cy2=ctx.cy(b,mk(G2n.map(n=>[n[0],n[0],n[2],n[3]]),G2e,{}),sheetOf(),PRE);
+      [['a','1'],['b','3'],['c','2'],['d','4']].forEach(([p,q],k)=>{
+        cy1.getElementById(p).addClass(k%2?'on2':'on1'); cy2.getElementById(q).addClass(k%2?'on2':'on1');});
+    }},
+    {caption:'逐邊檢查：G1 的 ab、bc、cd、da 對應到 G2 的 13、32、24、41，全部都是邊 ✓ → 同構。',run(c){
+      const [a,b]=pair(c);
+      cy1=ctx.cy(a,mk(G1n.map(n=>[n[0],n[0],n[2],n[3]]),G1e,{}),sheetOf(),PRE);
+      cy2=ctx.cy(b,mk(G2n.map(n=>[n[0],n[0],n[2],n[3]]),G2e,{}),sheetOf(),PRE);
+      [['a-b','1-3'],['b-c','3-2'],['c-d','2-4'],['d-a','4-1']].forEach(([x,y])=>{
+        const e1=cy1.getElementById(x); const e2=cy2.getElementById(y); if(e1.nonempty()) e1.addClass('hot'); if(e2.nonempty()) e2.addClass('hot');});
+    }},
+    {caption:'反例：G3 有一個點度數為 3，G1 每點度數都是 2，度數序列不同 → G1 與 G3 不同構（點數、邊數卻都是 4）。',run(c){
+      const [a,b]=pair(c);
+      cy1=ctx.cy(a,mk(G1n,G1e,{}),sheetOf(),PRE);
+      cy2=ctx.cy(b,mk(G3n,G3e,{}),sheetOf(),PRE);
+    }}
+  ]);
+ }},
+
+{id:'adjacency-matrix',title:'鄰接矩陣',
+ desc:['鄰接矩陣（adjacency matrix）：n 個點的圖可以用 n×n 的方陣表示。第 i 列第 j 欄的元素為 1，表示點 i 與點 j 相鄰；為 0 表示不相鄰。無向圖的鄰接矩陣是對稱的，也就是 a_ij = a_ji。',
+  '對無向、無自迴圈的圖，某一列的和就是該點的度數。鄰接矩陣是寫程式時最常見的圖表示法之一，因為用矩陣可以很快查詢兩點是否相鄰；矩陣的進一步應用（例如特徵值）會在線性代數學到。',
+  '下方可點擊矩陣格子新增或刪除邊，圖與矩陣會同步更新。來源投影片的矩陣與圖為圖片，此例為教科書內容。'],
+ glossary:[{term:'鄰接矩陣',def:'用 0、1 表示任兩點是否相鄰的方陣。'},{term:'對稱矩陣',def:'a_ij = a_ji，無向圖的鄰接矩陣都是對稱的。'},{term:'度數',def:'與某點相連的邊數；無向圖中即該列的和。'},{term:'列和',def:'矩陣某一列所有元素的總和。'}],
+ cases:[{title:'日常情境：城市航線表',text:['把城市列在表格的列與欄上，兩城市之間有直飛班機就填 1，沒有就填 0，這張表就是鄰接矩陣。','想知道某城市有幾條直飛航線，只要把它那一列加總即可，這就是該點的度數。']}],
+ build(stage,ctx){
+  const nodes=[['1','1',-1,-1],['2','2',1,-1],['3','3',-1,1],['4','4',1,1],['5','5',2.3,0]];
+  const N=5; const has=new Set(['1-2','1-3','2-4','3-4','4-5']);
+  const key=(i,j)=>Math.min(i,j)+'-'+Math.max(i,j);
+  const elsOf=()=>mk(nodes,[...has].map(k=>k.split('-').map(Number)),{});
+  const wrap=ctx.el('div',{style:'display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start'});
+  const gbox=ctx.el('div',{style:'flex:1 1 260px;min-width:240px'});
+  const mbox=ctx.el('div',{style:'flex:1 1 260px;min-width:240px'});
+  wrap.append(gbox,mbox); stage.append(wrap,ctx.el('p',{class:'caption'},'點擊格子（對角線為 0，不可點）可新增或刪除邊。'));
+  const cy=ctx.cy(gbox,elsOf(),cyStyle(ctx),PRE);
+  const tbl=ctx.el('table',{class:'tbl'}); mbox.append(tbl);
+  const cells={}; const degCells={};
+  const head=ctx.el('tr',null,ctx.el('th',null,'\u2192'),Array.from({length:N},(_,j)=>ctx.el('th',null,String(j+1))),ctx.el('th',null,'度數'));
+  tbl.append(ctx.el('thead',null,head));
+  const body=ctx.el('tbody'); tbl.append(body);
+  for(let i=1;i<=N;i++){
+    const tds=[];
+    for(let j=1;j<=N;j++){
+      const td=ctx.el('td',{style:i===j?'opacity:.5':'cursor:pointer',onclick:()=>{ if(i===j) return; const k=key(i,j); has.has(k)?has.delete(k):has.add(k); refresh(); }});
+      cells[i+','+j]=td; tds.push(td);
+    }
+    const dc=ctx.el('td'); degCells[i]=dc;
+    body.append(ctx.el('tr',null,ctx.el('th',null,String(i)),tds,dc));
+  }
+  function refresh(){
+    for(let i=1;i<=N;i++){
+      let deg=0;
+      for(let j=1;j<=N;j++){
+        const v=(i!==j&&has.has(key(i,j)))?1:0; deg+=v;
+        cells[i+','+j].textContent=String(v);
+        cells[i+','+j].className=v?'t':'f';
+      }
+      degCells[i].textContent=String(deg);
+    }
+    cy.elements().remove(); cy.add(elsOf()); cy.layout(PRE).run();
+  }
+  refresh();
+ }},
+
+{id:'tree-terms',title:'樹的術語',
+ desc:['樹（tree）是沒有環、且連通的圖，並指定一個點為根（root）。每個非根節點恰有一個父節點（parent）；有相同父節點的子節點互為兄弟節點（sibling）。從根到某節點路徑上的所有點稱為該節點的祖先（ancestor）。',
+  '深度（depth）：節點到根的路徑長度（邊數），根的深度為 0。樹高（height）：所有節點深度的最大值。葉節點（leaf）：沒有子節點的節點。',
+  '下方示範的樹取自 6-2 遍歷範例：A 為根，B、C 為 A 的子節點，D、E 為 B 的子節點，G、F 為 C 的子節點。因此 D 的深度為 2、B 的深度為 1，樹高為 2，葉節點為 D、E、G、F。點選任一節點可查看它的深度與祖先。來源投影片的樹狀圖為圖片，此例為教科書內容。'],
+ glossary:[{term:'根',def:'樹中被指定為起點的節點，沒有父節點。'},{term:'父節點與子節點',def:'向下相連的兩個節點中，上方的是父節點，下方的是子節點。'},{term:'兄弟節點',def:'有相同父節點的子節點。'},{term:'深度',def:'節點到根的路徑長度（邊數）。'},{term:'樹高',def:'所有節點深度的最大值。'},{term:'葉節點',def:'沒有子節點的節點。'}],
+ cases:[{title:'日常情境：電腦資料夾',text:['C:\\ 是根，資料夾是內部節點，檔案是葉節點。檔案的完整路徑層數，就是它在樹中的深度。','同一個資料夾底下的子資料夾與檔案互為兄弟節點；從根到檔案經過的所有資料夾，都是這個檔案的祖先。']}],
+ build(stage,ctx){
+  const box=ctx.el('div'); const info=ctx.el('p',{class:'caption'},'點選任一節點，查看深度與祖先路徑（樹高 = 2）。');
+  stage.append(box,info);
+  const cy=ctx.cy(box,treeEls(T7),cyStyle(ctx),PRE);
+  cy.on('tap','node',evt=>{
+    cy.elements().removeClass('hot on1 on2');
+    const id=+evt.target.id();
+    const path=[]; let x=id; while(x>=1){path.push(x); x>>=1;}
+    path.forEach(k=>cy.getElementById(String(k)).addClass('on2'));
+    for(let k=0;k<path.length-1;k++) cy.getElementById(path[k+1]+'-'+path[k]).addClass('hot');
+    evt.target.removeClass('on2'); evt.target.addClass('on1');
+    const depth=path.length-1;
+    const kids=tkids(id,T7);
+    const sib=id>1?(id^1):0;
+    const ancestors=path.slice(1).map(k=>TL[k]).join(' ← ');
+    info.textContent=TL[id]+'：深度 '+depth+'（根到它有 '+depth+' 條邊）；'+(kids.length?'有 '+kids.length+' 個子節點':'葉節點（沒有子節點）')+'；'+(sib&&T7.has(sib)?'兄弟節點：'+TL[sib]:'沒有兄弟節點')+'；祖先：'+(ancestors||'無（它是根）')+'。';
+  });
+ }},
+
+{id:'binary-tree-types',title:'二元樹的種類',
+ desc:['二元樹（binary tree）：每個節點最多有兩個子節點。完全二元樹（complete binary tree）：除了最後一層，每一層都填滿，且最後一層的節點盡量靠左。完滿二元樹（full binary tree）：除了葉節點外，每個節點都恰好有兩個子節點。',
+  '兩者並不相同：完滿不要求最後一層靠左填滿；完全不要求每個內部節點都有兩個子節點。兩者同時成立的例子稱為滿二元樹（perfect binary tree）。',
+  '判斷完全性有一個方便的方法：把節點依 1、2、3、… 編號，根為 1，節點 i 的子節點為 2i 與 2i+1。若一棵樹的編號剛好是 1 到 n 連續不中斷，它就是完全二元樹。下方四個範例可依此檢查。來源投影片的樹狀圖為圖片，此例為教科書內容。'],
+ glossary:[{term:'二元樹',def:'每個節點最多兩個子節點的樹。'},{term:'完全二元樹',def:'除最後一層外每層填滿，最後一層由左向右連續填入。'},{term:'完滿二元樹',def:'每個非葉節點都恰有兩個子節點。'},{term:'內部節點',def:'至少有一個子節點的節點，即非葉節點。'}],
+ cases:[{title:'日常情境：淘汰賽對戰表',text:['單淘汰賽中，每場比賽由兩位晉級者產生，每個內部節點都有兩個子節點，這份對戰表接近完滿二元樹。','若某場比賽只有一位選手（輪空），該節點就只有一個子節點，樹就不再完滿。']}],
+ build(stage,ctx){
+  const TYPES=[
+    {name:'完全而非完滿',set:[1,2,3,4,5,6]},
+    {name:'完滿而非完全',set:[1,2,3,4,5,8,9]},
+    {name:'完全且完滿',set:[1,2,3,4,5,6,7]},
+    {name:'兩者皆非',set:[1,2,3,4,6,7]}
+  ];
+  const row=ctx.el('div',{class:'controls'}); const box=ctx.el('div'); const info=ctx.el('div',{class:'caption'});
+  stage.append(row,box,info);
+  const isComplete=s=>{for(let i=1;i<=s.size;i++) if(!s.has(i)) return false; return true;};
+  const isFull=s=>[...s].every(i=>{const c=tkids(i,s).length; return c===0||c===2;});
+  function show(k){
+    const t=TYPES[k]; const s=new Set(t.set); const ids=[...s].sort((a,b)=>a-b);
+    const L=i=>'ABCDEFGHI'[ids.indexOf(i)];
+    box.innerHTML='';
+    ctx.cy(box,treeEls(s,L),cyStyle(ctx),PRE);
+    const comp=isComplete(s), full=isFull(s);
+    let cReason='';
+    if(!comp){ let miss=1; while(s.has(miss)) miss++; cReason='（編號 '+miss+' 缺少，但之後的編號存在，所以最後一層沒有連續填滿）'; }
+    let fReason='';
+    if(!full){ const bad=ids.filter(i=>tkids(i,s).length===1).map(L); fReason='（節點 '+bad.join('、')+' 只有一個子節點）'; }
+    info.textContent='完全二元樹：'+(comp?'✓ 是':'✗ 否'+cReason)+'　｜　完滿二元樹：'+(full?'✓ 是':'✗ 否'+fReason);
+  }
+  TYPES.forEach((t,k)=>row.append(ctx.btn(t.name,()=>show(k),k===0?'primary':'')));
+  show(0);
+ }},
+
+{id:'traversal-bfs-dfs',title:'走訪：BFS 與 DFS',
+ desc:['樹的走訪（traversal）是系統性地把每個節點拜訪一次。主要有兩大類：廣度優先（BFS，breadth-first）與深度優先（DFS，depth-first）。',
+  'BFS 一次走完一整層：先拜訪根，再拜訪第二層，依此類推。實作上用佇列（queue，先進先出）保存等待拜訪的節點。本例順序為 A, B, C, D, E, G, F。',
+  'DFS 盡量往深處走，走到底再回頭。實作上用堆疊（stack，後進先出）。下方的 DFS 以「根 → 左子節點 → 右子節點」的順序拜訪，結果為 A, B, D, E, C, G, F。來源投影片的樹狀圖為圖片，此例為教科書內容。'],
+ glossary:[{term:'走訪',def:'依某種順序拜訪樹中每個節點恰一次。'},{term:'廣度優先（BFS）',def:'逐層拜訪，先處理淺的節點。'},{term:'深度優先（DFS）',def:'沿一條路徑往下走到底，再回頭處理其他分支。'},{term:'佇列',def:'先進先出（FIFO）的資料結構，BFS 使用。'},{term:'堆疊',def:'後進先出（LIFO）的資料結構，DFS 使用。'}],
+ cases:[{title:'日常情境：公司通知',text:['總經理要通知全公司。BFS 的做法是先通知各部門主管（同一層），再由主管通知下一層員工，一層一層擴散。','DFS 的做法是先一路追到某位基層員工，通知完再回頭通知同部門的其他人，一條路走到底。']}],
+ build(stage,ctx){
+  const kidsOf=i=>tkids(i,T7);
+  function bfsSteps(){
+    const q=[1],vis=[],steps=[{cap:'起點：把根 A 放入佇列。佇列 = [A]',cur:[],vis:[],front:[1]}];
+    while(q.length){
+      const i=q.shift(); vis.push(i); const kids=kidsOf(i); kids.forEach(k=>q.push(k));
+      steps.push({cap:'取出 '+TL[i]+'，拜訪它；子節點 '+(kids.length?kids.map(k=>TL[k]).join('、'):'無')+' 加入佇列末端。佇列 = ['+q.map(k=>TL[k]).join(', ')+']',cur:[i],vis:vis.slice(0,-1),front:q.slice()});
+    }
+    steps.push({cap:'完成。BFS 拜訪順序：'+vis.map(k=>TL[k]).join(', '),cur:[],vis:vis.slice(),front:[]});
+    return steps;
+  }
+  function dfsSteps(){
+    const st=[1],vis=[],steps=[{cap:'起點：把根 A 放入堆疊。堆疊（頂在上）= [A]',cur:[],vis:[],front:[1]}];
+    while(st.length){
+      const i=st.pop(); vis.push(i); const kids=kidsOf(i);
+      kids.slice().reverse().forEach(k=>st.push(k));
+      steps.push({cap:'取出堆疊頂端的 '+TL[i]+'，拜訪它；先推入右子節點、再推入左子節點。堆疊（頂在上）= ['+st.slice().reverse().map(k=>TL[k]).join(', ')+']',cur:[i],vis:vis.slice(0,-1),front:st.slice()});
+    }
+    steps.push({cap:'完成。DFS 拜訪順序：'+vis.map(k=>TL[k]).join(', '),cur:[],vis:vis.slice(),front:[]});
+    return steps;
+  }
+  const mkStep=s=>({caption:s.cap,run(c){ drawTree(c,ctx,T7,null,{cur:s.cur,vis:s.vis,front:s.front}); }});
+  stage.append(ctx.el('h4',null,'廣度優先（BFS，佇列）：藍框為佇列中等待的節點，綠色為目前節點，黃色為已拜訪'));
+  ctx.stepper(bfsSteps().map(mkStep));
+  stage.append(ctx.el('h4',null,'深度優先（DFS，堆疊）：藍框為堆疊中等待的節點'));
+  ctx.stepper(dfsSteps().map(mkStep));
+ }},
+
+{id:'traversal-orders',title:'深度優先的三種順序',
+ desc:['深度優先走訪有三種順序，差別只在「根何時被拜訪」：前序（pre-order）為根 → 左 → 右；中序（in-order）為左 → 根 → 右；後序（post-order）為左 → 右 → 根。',
+  '下表列出三種順序在本例樹上的結果。每一種順序都是遞迴定義：先處理子樹，再依規則處理根。本章只學概念，程式實作留到演算法與資料結構課程。',
+  '下方三段動畫依序顯示每一步拜訪的節點與目前的輸出。來源投影片的樹狀圖為圖片，此例為教科書內容。'],
+ table:{caption:'三種深度優先順序（本例樹）',head:['順序','規則','結果'],rows:[['前序 (Pre-order)','根 → 左 → 右','A, B, D, E, C, G, F'],['中序 (In-order)','左 → 根 → 右','D, B, E, A, G, C, F'],['後序 (Post-order)','左 → 右 → 根','D, E, B, G, F, C, A']],hi:[]},
+ glossary:[{term:'前序走訪',def:'先拜訪根，再依序走訪左子樹與右子樹。'},{term:'中序走訪',def:'先走訪左子樹，再拜訪根，最後走訪右子樹。'},{term:'後序走訪',def:'先走訪左右子樹，最後才拜訪根。'},{term:'遞迴',def:'函式在定義中呼叫自己；三種走訪都以遞迴方式描述子樹。'}],
+ cases:[{title:'日常情境：資料夾與大小',text:['列出目錄結構時，通常用前序：先印出資料夾名稱，再印出它底下的內容。','計算資料夾總大小時，必須用後序：先算完所有子資料夾的大小，最後才把它們加上資料夾自身，因為父節點要等子節點算完才能得到結果。']}],
+ build(stage,ctx){
+  const seqs=[
+    {name:'前序（根 → 左 → 右）：A, B, D, E, C, G, F',seq:[1,2,4,5,3,6,7]},
+    {name:'中序（左 → 根 → 右）：D, B, E, A, G, C, F',seq:[4,2,5,1,6,3,7]},
+    {name:'後序（左 → 右 → 根）：D, E, B, G, F, C, A',seq:[4,5,2,6,7,3,1]}
+  ];
+  seqs.forEach(sq=>{
+    stage.append(ctx.el('h4',null,sq.name));
+    const steps=sq.seq.map((id,k)=>({caption:'第 '+(k+1)+' 次拜訪 '+TL[id]+'。目前輸出：'+sq.seq.slice(0,k+1).map(x=>TL[x]).join(' '),cur:[id],vis:sq.seq.slice(0,k)}));
+    steps.push({caption:'完成。輸出：'+sq.seq.map(x=>TL[x]).join(' '),cur:[],vis:sq.seq.slice()});
+    ctx.stepper(steps.map(s=>({caption:s.caption,run(c){ drawTree(c,ctx,T7,null,{cur:s.cur,vis:s.vis}); }})));
+  });
+ }},
+
+{id:'huffman-encoding',title:'哈夫曼編碼',
+ desc:['字元編碼（character encoding）是把字元對應到位元（bits）的一組對應規則。ASCII 是常見的編碼，下表節錄其中幾個字元的二進位、十進位與十六進位表示。',
+  '若用固定長度 3 位元編碼 A、B、D、G 與空白（5 個字元，3 位元可表示 8 種），「A BAD BAG」需要 9 個字元 × 3 = 27 位元。哈夫曼編碼（Huffman encoding）是無失真壓縮（lossless compression）演算法：壓縮後能完整還原原始內容；相對地，有失真壓縮（lossy）無法還原遺失的資料。哈夫曼於 1952 年發表此演算法。',
+  '原理：出現次數多的字元給短編碼，出現次數少的給長編碼。步驟為：(1) 統計每個字元的出現頻率；(2) 每次把最小的兩個節點合併成新節點，直到只剩一棵樹；(3) 從根出發，左邊標 0、右邊標 1，葉節點的路徑即為編碼。「A BAD BAG」可壓縮為 20 位元，比 27 位元少約 26%。解碼時從左往右讀位元，每讀到一個合法編碼就解出一個字元。'],
+ table:{caption:'ASCII 節錄',head:['二進位','十進位','十六進位','字元'],rows:[['0010 0001','33','21','!'],['0100 0001','65','41','A'],['0100 0010','66','42','B']],hi:[]},
+ glossary:[{term:'字元編碼',def:'字元與位元序列之間的對應規則，例如 ASCII。'},{term:'無失真壓縮',def:'壓縮後可以完全還原原始資料。'},{term:'有失真壓縮',def:'壓縮時會丟失部分資料，無法完全還原。'},{term:'哈夫曼編碼',def:'依字元出現頻率建立二元樹、產生變長編碼的無失真壓縮演算法。'},{term:'頻率',def:'某字元在文件中出現的次數。'}],
+ cases:[{title:'日常情境：壓縮檔與常用字',text:['英文裡 e、t、a 等字母出現很頻繁，給它們短編碼；x、z 等少見字母給長編碼，整份文件的位元數就會變少。','手機的常用詞輸入、便利商店的熱銷商品條碼（常用的給較短的代碼）也是同樣的概念。']}],
+ build(stage,ctx){
+  const HP={R:[0,0],Y:[-2,1],N:[2,1],X:[-3,2],SP:[-1,2],B:[1,2],A:[3,2],D:[-3.6,3],G:[-2.4,3]};
+  const ROW={D:[-2,0],G:[-1,0],SP:[0,0],B:[1,0],A:[2,0]};
+  const HW={R:'9',Y:'4',N:'5',X:'2',SP:'2',B:'2',A:'3',D:'1',G:'1'};
+  const NAME={SP:'空白'};
+  const CODE={A:'11',B:'10',SP:'01',D:'000',G:'001'};
+  const HE=[['R','Y','0'],['R','N','1'],['Y','X','0'],['Y','SP','1'],['X','D','0'],['X','G','1'],['N','B','0'],['N','A','1']];
+  const LEAF=['D','G','SP','B','A'];
+  const ALLN=['D','G','SP','B','A','X','Y','N','R'];
+  const steps=[
+    {cap:'第 1 步：統計頻率。A 出現 3 次、B 2 次、空白 2 次、D 1 次、G 1 次；每個字元先當成一個獨立的節點。',n:LEAF,e:[],hn:[],he:[],row:true,codes:false},
+    {cap:'第 2 步：最小的兩個節點是 D(1) 與 G(1)，合併成新節點 X(2)。',n:['D','G','SP','B','A','X'],e:['X-D','X-G'],hn:['D','G'],he:['X-D','X-G']},
+    {cap:'第 3 步：剩下 X(2)、空白(2)、B(2)、A(3)，取最小的兩個 X 與空白，合併成 Y(4)。',n:['D','G','SP','B','A','X','Y'],e:['X-D','X-G','Y-X','Y-SP'],hn:['X','SP'],he:['Y-X','Y-SP']},
+    {cap:'第 4 步：剩下 Y(4)、B(2)、A(3)，取最小的兩個 B 與 A，合併成 N(5)。',n:['D','G','SP','B','A','X','Y','N'],e:['X-D','X-G','Y-X','Y-SP','N-B','N-A'],hn:['B','A'],he:['N-B','N-A']},
+    {cap:'第 5 步：剩下 Y(4) 與 N(5)，合併成根節點 R(9)。哈夫曼樹完成。',n:ALLN,e:['X-D','X-G','Y-X','Y-SP','N-B','N-A','R-Y','R-N'],hn:['Y','N'],he:['R-Y','R-N']},
+    {cap:'第 6 步：標記邊：左邊為 0、右邊為 1。從根走到葉節點的 0/1 串即為該字元的編碼。',n:ALLN,e:HE.map(x=>x[0]+'-'+x[1]),hn:[],he:[],codes:true},
+    {cap:'第 7 步：編碼「A BAD BAG」= 11 01 10 11 000 01 10 11 001，共 20 位元，比固定長度的 27 位元少約 26%。',n:ALLN,e:HE.map(x=>x[0]+'-'+x[1]),hn:[],he:[],codes:true,table:true}
+  ];
+  function lab(id,codes){
+    const base=(NAME[id]||id)+'·'+HW[id];
+    return codes&&CODE[id]?base+'\n'+CODE[id]:base;
+  }
+  ctx.stepper(steps.map(s=>({caption:s.cap,run(c){
+    const pos=s.row?ROW:HP;
+    const nodes=s.n.map(id=>[id,lab(id,s.codes),pos[id][0],pos[id][1]]);
+    const edges=HE.filter(x=>s.e.includes(x[0]+'-'+x[1])).map(x=>[x[0],x[1],s.codes?x[2]:'']);
+    const cy=ctx.cy(c,mk(nodes,edges,{S:55}),cyStyle(ctx),PRE);
+    s.hn.forEach(id=>cy.getElementById(id).addClass('on1'));
+    s.he.forEach(id=>cy.getElementById(id).addClass('hot'));
+    if(s.table){
+      c.append(ctx.el('table',{class:'tbl'},
+        ctx.el('thead',null,ctx.el('tr',null,['字元','固定 3 位元','Huffman 編碼','出現次數'].map(h=>ctx.el('th',null,h)))),
+        ctx.el('tbody',null,[['A','000','11','3'],['B','001','10','2'],['空白','100','01','2'],['D','010','000','1'],['G','011','001','1']].map(r=>ctx.el('tr',null,r.map(x=>ctx.el('td',null,x)))))));
+      c.append(ctx.el('p',{class:'caption'},'位元串：11011011000011011001（20 位元）　vs　固定編碼 000100001000010100001000011（27 位元）'));
+    }
+  }})));
+ }}
+]);
+</script></body></html>

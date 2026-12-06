@@ -1,0 +1,256 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Additional Information · 數列與求和</title><link rel="stylesheet" href="lib/shell.css"></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+// 共用：長條圖（vals 皆為數字）
+function bars(ctx, vals, colorFn, labelFn){
+  const W=560, H=240, max=Math.max(...vals.map(Math.abs),1);
+  const bw=Math.min(56, Math.floor(480/vals.length)-8);
+  const kids=vals.map((v,i)=>{
+    const h=Math.max(2, Math.abs(v)/max*170), x=40+i*(bw+8), y=200-h;
+    return [ctx.svgEl('rect',{x:x,y:y,width:bw,height:h,rx:4,style:'fill:'+colorFn(i)}),
+            ctx.svgEl('text',{x:x+bw/2,y:220,'text-anchor':'middle',style:'fill:var(--ink);font-size:13px'}, labelFn?labelFn(v,i):String(v))];
+  });
+  return ctx.svg(W,H,{},kids);
+}
+function fmt(x){ return String(+x.toFixed(4)); }
+function para(ctx, canvas, text, style){ canvas.append(ctx.el('div',{style:style||'padding:6px 4px;font-size:16px;line-height:1.7'}, text)); }
+function chip(ctx, canvas, text){ canvas.append(ctx.el('div',{style:'margin-top:10px'}, ctx.el('span',{class:'chip c2'}, text))); }
+
+// k×k 方格加上 2k+1 格 L 形階梯（gnomon），得到 (k+1)×(k+1)
+function staircase(ctx, k){
+  const c=34, W=(k+1)*c+20, H=(k+1)*c+20, kids=[];
+  for(let i=0;i<=k;i++) for(let j=0;j<=k;j++){
+    const g=(i===k||j===k);
+    kids.push(ctx.svgEl('rect',{x:10+j*c, y:10+i*c, width:c-3, height:c-3, rx:3,
+      style:'fill:'+(g?'var(--accent)':'var(--chip1)')}));
+  }
+  return ctx.svg(W,H,{},kids);
+}
+
+Shell.mount({chapter:'Additional Information · 補充', num:'10', title:'數列與求和：等差、等比、Σ 與平方和',
+  lead:'等差數列與等比數列的通項與求和公式、Σ 符號的性質、平方和的歸納證明，以及六個例題。',
+  chips:[{t:'8 個概念'},{t:'補充',c:'c2'}], stats:[{k:'概念數',v:'8'}],
+  indexHref:'index.html'},
+[
+{id:'arith-seq', title:'等差數列', desc:[
+  '等差數列是「相鄰兩項的差都相同」的數列。這個固定的差叫做公差 d，第一項叫首項 a₁。例如 2, 5, 8, 11, … 的首項是 2、公差是 3。',
+  '第 n 項的通項公式為 aₙ = a₁ + (n − 1)d。知道首項與公差，就能不必逐項相加，直接算出任一項，例如第 10 項是 2 + 9×3 = 29。',
+  '下方長條圖畫出前 8 項。按鈕可調整首項與公差，觀察整條數列如何隨之平移或拉開。'],
+  glossary:[{term:'等差數列',def:'相鄰兩項之差固定的數列。'},{term:'首項 a₁',def:'數列的第一項。'},{term:'公差 d',def:'相鄰兩項之差（後項減前項）。'},{term:'通項公式',def:'aₙ = a₁ + (n−1)d，用 n 直接算出第 n 項。'}],
+  cases:[{title:'日常情境：便利商店每週加班時數', text:['某店員第一週排 2 小時，之後每週固定多排 3 小時：2、5、8、11、…，形成等差數列，公差為 3。','想知道第 10 週排了幾小時，不必一週週加，直接用 aₙ = a₁ + (n−1)d：2 + 9×3 = 29 小時。']}],
+  build(stage, ctx){
+    let a1=2, d=3;
+    const cv=ctx.el('div',{class:'canvas'});
+    const f=ctx.el('p',{style:'font-weight:600;margin:8px 0'});
+    const draw=()=>{
+      const t=[]; for(let i=0;i<8;i++) t.push(a1+i*d);
+      cv.replaceChildren(bars(ctx,t,()=>'var(--accent)'));
+      f.textContent='aₙ = '+a1+' + (n−1)×'+d+'　　前 8 項：'+t.join(', ');
+    };
+    const mk=(label,fn)=>ctx.btn(label,()=>{fn(); draw();});
+    stage.append(ctx.el('div',{class:'controls'},
+      mk('公差 −1',()=>{d=Math.max(1,d-1);}), mk('公差 +1',()=>{d=Math.min(10,d+1);}),
+      mk('首項 −1',()=>{a1=Math.max(1,a1-1);}), mk('首項 +1',()=>{a1=Math.min(20,a1+1);})), f, cv);
+    draw();
+  }},
+
+{id:'arith-sum', title:'等差級數求和（高斯配對）', desc:[
+  '若要把等差數列的所有項加起來，最直接的做法是用迴圈逐項相加，或用遞迴。項數越多，步數就越多。',
+  '高斯發現：把首尾配成一對，1+100、2+99、3+98…，每一對的和都相同。因此 n 項的和為 Sₙ = n(a₁ + aₙ)/2，等於「組數 × 每組和」再除以 2，因為每一對只算了一次。',
+  '下表比較三種寫法。公式版不論 n 多大都只需一次運算，執行速度也較快。'],
+  table:{caption:'三種求和寫法', head:['方法','寫法','特點'], rows:[
+    ['迴圈','sum = 0；for i from 1 to n：sum = sum + i','逐項相加，需 n 次'],
+    ['遞迴','add(n)：若 n = 0 回傳 0，否則 n + add(n−1)','函式自我呼叫，需 n 層'],
+    ['公式','Sₙ = n(a₁ + aₙ)/2','直接算出，一次運算']], hi:[2]},
+  glossary:[{term:'高斯配對',def:'首尾兩兩相加，每一對和相同，可快速求和。'},{term:'部分和 Sₙ',def:'前 n 項之和。'},{term:'迴圈累加',def:'用 for 迴圈把每一項逐一加進累加變數。'},{term:'遞迴',def:'函式呼叫自己來解較小的問題。'}],
+  cases:[{title:'日常情境：外送員接單數', text:['外送員連續 10 天，每天比前一天多接 1 單：第 1 天 1 單、第 2 天 2 單……第 10 天 10 單。','首尾配對 1+10、2+9、…… 共 5 組，每組 11 單，總計 5×11 = 55 單，即 (1+10)×10/2。']}],
+  build(stage, ctx){
+    ctx.stepper([
+      {caption:'問題：1 + 2 + 3 + … + 100 的總和？', run(c){ para(ctx,c,'1 + 2 + 3 + … + 100 = ?','padding:10px;font-size:22px;font-weight:700'); }},
+      {caption:'高斯配對：首尾相加', run(c){
+        const row=ctx.el('div',{style:'display:flex;flex-wrap:wrap;gap:8px;padding:8px'});
+        ['1+100=101','2+99=101','3+98=101','4+97=101','5+96=101','…','50+51=101'].forEach(t=>row.append(ctx.el('span',{class:'pill'},t)));
+        c.append(row); }},
+      {caption:'每一組和都是 101，共 50 組', run(c){ para(ctx,c,'50 組 × 101 = 5050','padding:10px;font-size:20px;font-weight:700'); }},
+      {caption:'一般式：Sₙ = n(a₁ + aₙ)/2', run(c){
+        para(ctx,c,'n = 100，a₁ = 1，aₙ = 100');
+        para(ctx,c,'S₁₀₀ = 100 × (1 + 100) / 2 = 5050');
+        chip(ctx,c,'答：5050'); }}
+    ]);
+  }},
+
+{id:'geo-seq', title:'等比數列', desc:[
+  '等比數列是「相鄰兩項的比都相同」的數列。這個固定的比叫公比 r，例如 1, 3, 9, 27 的公比是 3。',
+  '通項公式為 aₙ = a₁·rⁿ⁻¹。公比大於 1 時數列迅速變大；介於 0 與 1 之間時逐漸變小；r 為負數時正負交替。',
+  '下方長條圖以首項 1 畫出前 6 項，按鈕切換公比，觀察數列成長的快慢。'],
+  glossary:[{term:'等比數列',def:'相鄰兩項之比固定的數列。'},{term:'公比 r',def:'後項除以前項所得的固定比值。'},{term:'通項公式',def:'aₙ = a₁·rⁿ⁻¹。'}],
+  cases:[{title:'日常情境：訊息連鎖轉傳', text:['第 1 輪有 1 人收到訊息，之後每一輪每人再轉給 3 個新朋友，人數依序為 1、3、9、27、81、243，公比為 3。','第 6 輪收到訊息的人數為 a₆ = 3⁵ = 243。']}],
+  build(stage, ctx){
+    let r=3; const a1=1;
+    const cv=ctx.el('div',{class:'canvas'});
+    const f=ctx.el('p',{style:'font-weight:600;margin:8px 0'});
+    const labels={'0.5':'1/2',};
+    const draw=()=>{
+      const t=[]; for(let i=0;i<6;i++) t.push(a1*Math.pow(r,i));
+      cv.replaceChildren(bars(ctx,t,()=>'var(--accent)',(v)=>fmt(v)));
+      f.textContent='aₙ = 1 × '+fmt(r)+'^(n−1)　　前 6 項：'+t.map(fmt).join(', ');
+    };
+    const mk=(label,val)=>ctx.btn(label,()=>{r=val; draw();});
+    stage.append(ctx.el('div',{class:'controls'},
+      mk('公比 r = 1/2',0.5), mk('公比 r = 2',2), mk('公比 r = 3',3)), f, cv);
+    draw();
+  }},
+
+{id:'geo-sum', title:'等比級數求和（錯位相減）', desc:[
+  '等比數列的前 n 項和 Sₙ = a₁ + a₁r + … + a₁rⁿ⁻¹。做法是把 Sₙ 乘上 r 得到 rSₙ，兩式相減，中間項全部抵消，只剩首尾兩項。',
+  '由此得 Sₙ = a₁(1 − rⁿ)/(1 − r)（r ≠ 1）。若 r = 1，每項都是 a₁，和為 n·a₁。',
+  '下方步驟以 1, 3, 9, 27, 81, 243（a₁ = 1，r = 3，n = 6）示範錯位相減，結果與例題 2 相同。'],
+  table:{caption:'等比級數求和公式', head:['情況','公式'], rows:[
+    ['r ≠ 1','Sₙ = a₁(1 − rⁿ)/(1 − r)'],
+    ['r = 1','Sₙ = n · a₁']], hi:[0]},
+  glossary:[{term:'錯位相減',def:'把級數乘以公比後與原式相減，使中間項互相抵消。'},{term:'部分和 Sₙ',def:'前 n 項之和。'},{term:'公比 r',def:'等比數列的固定比值。'}],
+  cases:[{title:'日常情境：會員點數三倍成長', text:['會員第一年得 1 點，之後每年點數都是前一年的 3 倍，連續 6 年。','6 年累積點數 = 1 + 3 + 9 + 27 + 81 + 243 = 364，套用 a₁(1 − rⁿ)/(1 − r) 即可一步算出。']}],
+  build(stage, ctx){
+    ctx.stepper([
+      {caption:'設 S = 1 + 3 + 9 + 27 + 81 + 243', run(c){ para(ctx,c,'S = 1 + 3 + 9 + 27 + 81 + 243','padding:10px;font-size:20px;font-weight:700'); }},
+      {caption:'兩邊乘以公比 3', run(c){ para(ctx,c,'3S = 3 + 9 + 27 + 81 + 243 + 729'); }},
+      {caption:'相減：中間項全部抵消', run(c){
+        para(ctx,c,'S − 3S = 1 − 729');
+        para(ctx,c,'−2S = −728'); }},
+      {caption:'解出 S，並與一般公式核對', run(c){
+        para(ctx,c,'S = 364');
+        para(ctx,c,'一般式：a₁(1 − rⁿ)/(1 − r) = 1 × (1 − 3⁶)/(1 − 3) = (−728)/(−2) = 364');
+        chip(ctx,c,'答：364'); }}
+    ]);
+  }},
+
+{id:'sigma-notation', title:'Σ 求和符號', desc:[
+  'Σ（希臘字母 sigma）是求和符號。∑_{k=m}^{n} aₖ 表示把索引 k 從下限 m 取到上限 n 的所有 aₖ 加起來，aₖ 稱為通項或被加式。',
+  '索引 k 只是計數器，換成 i、j 等其他字母結果不變。下限與上限可為任何整數，只要下限不大於上限。',
+  '下方可調整下限、上限與被加式，觀察展開式如何對應到 Σ 的寫法。'],
+  glossary:[{term:'求和符號 Σ',def:'表示把一連串項加總的符號。'},{term:'索引 k',def:'逐一取值的計數變數。'},{term:'下限 m / 上限 n',def:'索引取值的起點與終點。'},{term:'通項 aₖ',def:'每一項的表達式。'}],
+  cases:[{title:'日常情境：一週消費總額', text:['某人週一到週日每天的消費為 a₁ 到 a₇，一週總支出可寫成 ∑_{k=1}^{7} aₖ。','若只想算週三到週五，就把下限改為 3、上限改為 5，即 ∑_{k=3}^{5} aₖ。']}],
+  build(stage, ctx){
+    let lo=1, hi=5, fi=0;
+    const fns=[{s:'k', f:k=>k},{s:'k²', f:k=>k*k},{s:'(2k+1)', f:k=>2*k+1}];
+    const head=ctx.el('p',{style:'font-size:20px;font-weight:700;margin:6px 0'});
+    const expand=ctx.el('p',{style:'margin:4px 0'});
+    const result=ctx.el('p',{style:'font-weight:700;margin:4px 0'});
+    const cv=ctx.el('div',{class:'canvas'});
+    const draw=()=>{
+      const t=[]; for(let k=lo;k<=hi;k++) t.push(fns[fi].f(k));
+      const sum=t.reduce((a,b)=>a+b,0);
+      head.textContent='∑ (k = '+lo+' 到 '+hi+')  '+fns[fi].s;
+      expand.textContent='展開：'+t.join(' + ');
+      result.textContent='= '+sum;
+      cv.replaceChildren(bars(ctx,t,()=>'var(--accent)'));
+    };
+    const mk=(label,fn)=>ctx.btn(label,()=>{fn(); draw();});
+    stage.append(ctx.el('div',{class:'controls'},
+      mk('下限 −1',()=>{lo=Math.max(1,lo-1);}), mk('下限 +1',()=>{if(lo<hi) lo++;}),
+      mk('上限 −1',()=>{if(hi>lo) hi--;}), mk('上限 +1',()=>{hi=Math.min(10,hi+1);}),
+      mk('換被加式',()=>{fi=(fi+1)%fns.length;})), head, expand, result, cv);
+    draw();
+  }},
+
+{id:'sigma-properties', title:'Σ 的性質', desc:[
+  'Σ 有三個基本性質可簡化計算：（1）加法分配 Σ(aₖ + bₖ) = Σaₖ + Σbₖ；（2）常數可提出 Σ c·aₖ = c·Σaₖ；（3）常數求和 Σ c = c(n − m + 1)，其中 n − m + 1 為項數。',
+  '指標平移（index shift）也很常用：把索引換成 k − j 並同步調整上下限，可讓求和式對齊公式，例如 Σ_{k=1}^{4} aₖ = Σ_{k=2}^{5} aₖ₋₁。',
+  '下方以 aₖ = k、bₖ = k² 在 k = 1 到 4 上逐一驗證這些性質。'],
+  table:{caption:'Σ 的性質', head:['性質','公式'], rows:[
+    ['加法分配','Σ(aₖ + bₖ) = Σaₖ + Σbₖ'],
+    ['常數可提出','Σ c·aₖ = c·Σaₖ'],
+    ['常數求和','Σ c = c(n − m + 1)'],
+    ['指標平移','Σ_{k=m}^{n} aₖ = Σ_{k=m+j}^{n+j} a_{k−j}']], hi:[]},
+  glossary:[{term:'加法分配',def:'和的求和等於各自求和再相加。'},{term:'常數倍',def:'常數可以提到 Σ 外面。'},{term:'指標平移',def:'改變索引名稱與上下限，求和值不變。'},{term:'項數 n − m + 1',def:'從 m 到 n 共有幾項。'}],
+  cases:[{title:'日常情境：兩家分店的每週營收', text:['兩家分店每週營收分別為 aₖ 與 bₖ，兩店合計的總和 Σ(aₖ + bₖ) 等於各自加總後再相加，不必先合併每週數字。','若每週固定有 5 元的會員優惠金，總額為 Σ 5 = 5 × 週數，這就是常數求和。']}],
+  build(stage, ctx){
+    const A=[1,2,3,4], B=[1,4,9,16];
+    const sum=a=>a.reduce((x,y)=>x+y,0);
+    ctx.stepper([
+      {caption:'性質 1：Σ(aₖ + bₖ) = Σaₖ + Σbₖ', run(c){
+        para(ctx,c,'aₖ = 1, 2, 3, 4（Σ = '+sum(A)+'）；bₖ = 1, 4, 9, 16（Σ = '+sum(B)+'）');
+        para(ctx,c,'aₖ + bₖ = 2, 6, 12, 20，Σ = '+sum(A.map((x,i)=>x+B[i])));
+        chip(ctx,c,'10 + 30 = 40 ✓'); }},
+      {caption:'性質 2：Σ c·aₖ = c·Σaₖ（取 c = 3）', run(c){
+        para(ctx,c,'3aₖ = 3, 6, 9, 12，Σ = '+sum(A.map(x=>3*x)));
+        chip(ctx,c,'3 × 10 = 30 ✓'); }},
+      {caption:'性質 3：Σ c = c(n − m + 1)（取 c = 5，k 從 1 到 4）', run(c){
+        para(ctx,c,'共 4 項，每項為 5，Σ = 5 + 5 + 5 + 5 = 20');
+        chip(ctx,c,'5 × (4 − 1 + 1) = 20 ✓'); }},
+      {caption:'指標平移：Σ_{k=1}^{4} aₖ = Σ_{k=2}^{5} a_{k−1}', run(c){
+        para(ctx,c,'令 j = k − 1，則 k = 2 到 5 對應 j = 1 到 4');
+        para(ctx,c,'Σ_{k=2}^{5} a_{k−1} = a₁ + a₂ + a₃ + a₄ = '+sum(A));
+        chip(ctx,c,'兩邊都是 10 ✓'); }}
+    ]);
+  }},
+
+{id:'sum-squares', title:'平方和公式（數學歸納法）', desc:[
+  '本節證明 1² + 2² + … + n² = n(n + 1)(2n + 1)/6，使用數學歸納法。',
+  '歸納法分三步：（1）基礎：n = 1 成立；（2）假設：n = k 成立；（3）證明：由此推出 n = k + 1 也成立。第 3 步的關鍵是 k² + (2k + 1) = (k + 1)²：在 k×k 方格外加一圈 2k + 1 格的 L 形階梯，就得到 (k + 1)×(k + 1) 方格。',
+  '下方依序畫出 k = 1、2、3 的階梯圖（深色為新加的 2k + 1 格），最後以代數完成證明。'],
+  glossary:[{term:'數學歸納法',def:'先證明基礎情形，再證明「若第 k 項成立則第 k+1 項成立」，即可推論所有正整數。'},{term:'基礎步驟',def:'檢驗最小的 n（此處 n = 1）。'},{term:'歸納假設',def:'假設 n = k 時命題為真。'},{term:'L 形階梯（gnomon）',def:'圍繞正方形一側增加的 2k + 1 格，使邊長增加 1。'}],
+  cases:[{title:'日常情境：方形座位表擴編', text:['教室座位排成 k×k 的方陣，共 k² 個座位。每次擴編一排一列，需要增加 2k + 1 個座位，變成 (k+1)×(k+1)。','依此逐次擴編，總座位數正是 1² + 2² + … + n² 的形式。']}],
+  build(stage, ctx){
+    ctx.stepper([
+      {caption:'命題 P(n)：1² + 2² + … + n² = n(n+1)(2n+1)/6', run(c){ para(ctx,c,'要證明對所有正整數 n，上式成立。','padding:10px;font-size:18px;font-weight:700'); }},
+      {caption:'基礎步驟：n = 1', run(c){
+        para(ctx,c,'左式：1² = 1');
+        para(ctx,c,'右式：1 × 2 × 3 / 6 = 1');
+        chip(ctx,c,'相等，P(1) 成立'); }},
+      {caption:'歸納假設：假設 P(k) 成立', run(c){ para(ctx,c,'1² + 2² + … + k² = k(k+1)(2k+1)/6'); }},
+      {caption:'階梯圖 k = 1：1² + 3 = 2²', run(c){
+        c.append(staircase(ctx,1)); para(ctx,c,'1² + (2×1+1) = 2²，即 1 + 3 = 4'); }},
+      {caption:'階梯圖 k = 2：2² + 5 = 3²', run(c){
+        c.append(staircase(ctx,2)); para(ctx,c,'2² + (2×2+1) = 3²，即 4 + 5 = 9'); }},
+      {caption:'階梯圖 k = 3：3² + 7 = 4²', run(c){
+        c.append(staircase(ctx,3)); para(ctx,c,'3² + (2×3+1) = 4²，即 9 + 7 = 16'); }},
+      {caption:'歸納步驟：證明 P(k+1)', run(c){
+        para(ctx,c,'1² + … + k² + (k+1)² = k(k+1)(2k+1)/6 + (k+1)²');
+        para(ctx,c,'= (k+1)[k(2k+1) + 6(k+1)]/6 = (k+1)(2k² + 7k + 6)/6');
+        para(ctx,c,'= (k+1)(k+2)(2k+3)/6 = (k+1)((k+1)+1)(2(k+1)+1)/6'); }},
+      {caption:'結論：對所有正整數 n 成立', run(c){
+        chip(ctx,c,'由數學歸納法，P(n) 對所有 n ≥ 1 成立 ✓'); }}
+    ]);
+  }},
+
+{id:'examples', title:'例題 1–6', desc:[
+  '以下六題整合前面的公式：例 1、例 5、例 6 用等差數列與 Σ；例 2 用等比求和公式；例 3、例 4 用 Σ 的性質與平方和公式。',
+  '按「下一步」逐題瀏覽；每題先列出已知與公式，再逐步代入。',
+  '來源投影片：Example 3（第 20 張）與 Example 4（第 21 張）僅有標題、沒有文字內容，此二例為教科書內容。Example 1、2、5、6 的題目取自來源文字。'],
+  glossary:[{term:'首項與公差',def:'等差數列的兩個基本參數。'},{term:'首項與公比',def:'等比數列的兩個基本參數。'},{term:'Σ 性質',def:'加法分配、常數倍、常數求和與指標平移。'},{term:'平方和公式',def:'1² + … + n² = n(n+1)(2n+1)/6。'}],
+  cases:[{title:'日常情境：連續簽到獎勵', text:['某 App 連續簽到 15 天，第 k 天獎勵 (2k−1)(2k+1) 點，第 1 天 1×3 點、第 15 天 29×31 點。','總點數 Σ(4k² − 1) = 4945，即例 5 的答案，可用平方和公式一步算出。']}],
+  build(stage, ctx){
+    const ex=[
+      {cap:'Example 1：7 + 5 + 3 + … + (−15)', lines:[
+        '首項 a₁ = 7，公差 d = −2，末項 aₙ = −15',
+        '由 aₙ = a₁ + (n−1)d：−15 = 7 + (n−1)(−2)，解得 n = 12',
+        'Sₙ = n(a₁ + aₙ)/2 = 12 × (7 − 15)/2 = −48'], ans:'答：−48'},
+      {cap:'Example 2：1 + 3 + 9 + 27 + 81 + 243（用公式）', lines:[
+        '首項 a₁ = 1，公比 r = 3，項數 n = 6',
+        'Sₙ = a₁(1 − rⁿ)/(1 − r) = 1 × (1 − 729)/(1 − 3) = 364'], ans:'答：364'},
+      {cap:'Example 3：Σ(k = 1 到 10)(2k + 1)（教科書內容）', lines:[
+        '拆開：Σ(2k + 1) = 2Σk + Σ1',
+        'Σk（k = 1 到 10）= 55；Σ1 = 10（常數求和）',
+        '2 × 55 + 10 = 120（檢核：3 + 5 + … + 21 = 121 − 1 = 120）'], ans:'答：120'},
+      {cap:'Example 4：Σ(k = 1 到 10) k²（教科書內容）', lines:[
+        '套用平方和公式 n(n+1)(2n+1)/6，n = 10',
+        '= 10 × 11 × 21 / 6 = 385'], ans:'答：385'},
+      {cap:'Example 5：1×3 + 3×5 + 5×7 + … + 29×31', lines:[
+        '第 k 項：(2k−1)(2k+1) = 4k² − 1，k 從 1 到 15（29 = 2×15 − 1）',
+        'Σ(4k² − 1) = 4 × Σk² − Σ1 = 4 × 1240 − 15',
+        'Σk²（n = 15）= 15 × 16 × 31 / 6 = 1240'], ans:'答：4945'},
+      {cap:'Example 6：5×8 + 6×9 + … + n×(n+3)（以 n 表示）', lines:[
+        '第 m 項：m(m+3) = m² + 3m，m 從 5 到 n',
+        '先求 m 從 1 到 n，再扣掉 m = 1 到 4：1 到 4 的 Σ(m² + 3m) = 30 + 30 = 60',
+        'Σ(m² + 3m) = n(n+1)(2n+1)/6 + 3n(n+1)/2 = n(n+1)(n+5)/3'],
+        ans:'答：n(n+1)(n+5)/3 − 60（檢核：n = 5 時 100 − 60 = 40 = 5×8 ✓）'}
+    ];
+    ctx.stepper(ex.map(e=>({caption:e.cap, run(c){
+      e.lines.forEach(t=>para(ctx,c,t));
+      chip(ctx,c,e.ans);
+    }})));
+  }}
+]);
+</script></body></html>

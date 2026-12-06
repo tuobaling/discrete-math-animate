@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>離散數學 互動課程 v03</title>
+<link rel="stylesheet" href="lib/shell.css">
+<style>
+.idx{max-width:960px;margin:0 auto;padding:28px 5vw 60px}
+.idx h1{font-family:var(--mono);font-size:40px;margin:.2em 0}
+.idx .lead{color:var(--ink2);line-height:1.75}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-top:20px}
+.grid a{display:block;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);color:var(--ink)}
+.grid a:hover{border-color:var(--ink2)}
+.grid .n{font-family:var(--mono);font-size:13px;color:var(--muted)}
+.grid .t{font-size:17px;font-weight:700;margin:.3em 0}
+.grid .c{font-size:13px;color:var(--ink2)}
+</style></head>
+<body>
+<div id="topbar"><a class="logo" href="index.html"><span class="dot">∑</span>離散數學</a><span class="sub">v03</span><span class="spacer"></span><span class="tbtn on">繁</span><button class="tbtn" id="themeBtn">🌙 深色</button></div>
+<div class="idx">
+<h1>離散數學 互動課程</h1>
+<p class="lead">每一章都是可操作的互動頁：點選按鈕、切換開關、逐步播放動畫，並附上專有名詞、日常情境與對照表。右上角可切換深色/淺色模式。</p>
+<div class="grid">
+<a href="01-ch1-formal-logic.html"><div class="n">01</div><div class="t">Chapter 1 形式邏輯</div><div class="c">命題、真值表、蘊含、De Morgan、量詞、推論</div></a>
+<a href="02-ch2-proofs-number-theory.html"><div class="n">02</div><div class="t">Chapter 2 證明與數論</div><div class="c">反例、直接/反證、數學歸納法、Euclid、質數、Euler φ</div></a>
+<a href="03-ch3-recursion-algorithms.html"><div class="n">03</div><div class="t">Chapter 3 遞迴與演算法分析</div><div class="c">費波那契、河內塔、遞迴關係、等差/等比、二分搜尋</div></a>
+<a href="04-ch4-sets-counting-probability.html"><div class="n">04</div><div class="t">Chapter 4 集合、計數與機率</div><div class="c">Venn、乘法/加法原理、容斥、鴿籠、排列組合、Bayes</div></a>
+<a href="05-ch5-relations-functions-matrices.html"><div class="n">05</div><div class="t">Chapter 5 關係、函數與矩陣</div><div class="c">關係性質、Hasse 圖、拓撲排序、函數、RSA、矩陣乘法</div></a>
+<a href="06-ch6-graphs-trees.html"><div class="n">06</div><div class="t">Chapter 6 圖與樹</div><div class="c">有向/加權圖、同構、BFS/DFS、樹的走訪、Huffman 編碼</div></a>
+<a href="07-ch7-digraphs-shortest-path.html"><div class="n">07</div><div class="t">Chapter 7 有向圖與最短路徑</div><div class="c">可達性、Floyd-Warshall、Euler 與 Hamilton、Dijkstra</div></a>
+<a href="08-ch8-boolean-logic-circuits.html"><div class="n">08</div><div class="t">Chapter 8 布林代數與邏輯電路</div><div class="c">邏輯閘、DNF/CNF、半加器/全加器、Karnaugh 圖</div></a>
+<a href="09-ch9-infinite-sets.html"><div class="n">09</div><div class="t">Chapter 9 無窮集合與基數</div><div class="c">可數/不可數、Cantor 對角線、CSB 定理、選擇公理、悖論</div></a>
+<a href="10-additional-information.html"><div class="n">10</div><div class="t">補充資料：數列與 Σ 求和</div><div class="c">等差/等比數列、Σ 性質、平方和歸納、例題</div></a>
+</div>
+<p class="lead" style="margin-top:24px;font-size:14px">Chapter 0 為課程介紹，無數學概念可動畫化，未製作。</p>
+</div>
+<script>
+(function(){
+  const t=localStorage.getItem('dm-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  document.documentElement.dataset.theme=t;
+  const b=document.getElementById('themeBtn'); const set=()=>b.textContent=document.documentElement.dataset.theme==='dark'?'☀ 淺色':'🌙 深色'; set();
+  b.onclick=()=>{const n=document.documentElement.dataset.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=n; localStorage.setItem('dm-theme',n); set();};
+})();
+</script>
+</body></html>

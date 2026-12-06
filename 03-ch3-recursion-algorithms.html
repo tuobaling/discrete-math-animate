@@ -1,0 +1,473 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 3 遞迴與演算法 · 離散數學</title><link rel="stylesheet" href="lib/shell.css"></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+/* ---------- 共用繪圖小工具（SVG，顏色一律用 CSS 變數） ---------- */
+const NSV='http://www.w3.org/2000/svg';
+const MONO='font-family:"JetBrains Mono",monospace;';
+function sv(tag,attrs,...kids){
+  const n=document.createElementNS(NSV,tag);
+  if(attrs) for(const k in attrs){ if(attrs[k]!=null) n.setAttribute(k,attrs[k]); }
+  for(const c of kids.flat(Infinity)){ if(c==null||c===false) continue; n.append(typeof c==='string'||typeof c==='number'?document.createTextNode(String(c)):c); }
+  return n;
+}
+function svRoot(w,h,maxH){ return sv('svg',{viewBox:`0 0 ${w} ${h}`,width:'100%',style:`max-height:${maxH||320}px`}); }
+function txt(x,y,s,extra){ return sv('text',{x,y,'text-anchor':(extra&&extra.anchor)||'middle',style:(extra&&extra.style)||`fill:var(--ink);font-size:14px;${MONO}`},s); }
+function pill(canvas,s){ canvas.append(sv('title',null,s)); }
+
+/* 一列陣列格子。states[i]: ''|'seen'|'cur'|'found'；below[i]: 格子下方標籤 */
+function cellRow(canvas,vals,states,below){
+  const n=vals.length,cw=64,pad=16,W=pad*2+n*cw,H=112;
+  const svg=svRoot(W,H,200);
+  vals.forEach((v,i)=>{
+    const st=(states&&states[i])||'';
+    const x=pad+i*cw+4,y=14,w=cw-8;
+    const fill= st==='cur'   ? 'fill:var(--accent-soft);stroke:var(--accent);stroke-width:3'
+              : st==='found' ? 'fill:var(--ok);stroke:var(--ok);stroke-width:2'
+              : st==='seen'  ? 'fill:var(--card2);stroke:var(--muted);stroke-width:1.5'
+              : 'fill:var(--card);stroke:var(--border);stroke-width:1.5';
+    svg.append(sv('rect',{x,y,width:w,height:44,rx:8,style:fill}));
+    svg.append(txt(x+w/2,y+29,String(v),{style:`fill:var(--ink);font-size:15px;${MONO}`}));
+    svg.append(txt(x+w/2,y+62,below&&below[i]!=null?below[i]:String(i),{style:'fill:var(--muted);font-size:12px'}));
+  });
+  canvas.append(svg);
+  return svg;
+}
+
+/* 長條圖：vals 數值，fillFn(i) 回傳 style，labelFn(i) 回傳底部標籤 */
+function drawBars(canvas,vals,fillFn,labelFn,scale){
+  const W=640,H=270,slot=(W-40)/vals.length,bw=Math.min(56,slot-8);
+  const svg=svRoot(W,H,340);
+  vals.forEach((v,i)=>{
+    const h=v*scale,x=20+i*slot+(slot-bw)/2,y=240-h;
+    svg.append(sv('rect',{x,y,width:bw,height:h,rx:4,style:fillFn?fillFn(i):'fill:var(--card2);stroke:var(--border)'}));
+    svg.append(txt(x+bw/2,y-6,String(v),{style:`fill:var(--ink);font-size:13px;${MONO}`}));
+    svg.append(txt(x+bw/2,258,labelFn?labelFn(i):String(i+1),{style:'fill:var(--muted);font-size:12px'}));
+  });
+  svg.append(sv('line',{x1:10,y1:240,x2:W-10,y2:240,style:'stroke:var(--muted)'}));
+  canvas.append(svg);
+  return svg;
+}
+function para(canvas,s){ canvas.append(Object.assign(document.createElement('div'),{className:'',textContent:s})); canvas.lastChild.style.cssText=`${MONO}padding:6px 10px;font-size:15px;line-height:1.7;`; }
+
+/* 河內塔 */
+const HN=['A','B','C'];
+function hanoiMoves(n){
+  const out=[];
+  (function h(k,f,t,v){ if(k===0) return; h(k-1,f,v,t); out.push([k,f,t]); h(k-1,v,t,f); })(n,0,2,1);
+  return out;
+}
+function hanoiPegsAt(n,mv,k){
+  const p=[[],[],[]]; for(let d=n;d>=1;d--) p[0].push(d);
+  for(let i=0;i<k;i++){ const [d,f,t]=mv[i]; p[f].pop(); p[t].push(d); }
+  return p;
+}
+function drawPegs(canvas,n,p,movedDisk){
+  const W=640,H=272,px=[110,320,530],base=234;
+  const svg=svRoot(W,H,340);
+  svg.append(sv('rect',{x:40,y:base,width:560,height:10,rx:4,style:'fill:var(--muted)'}));
+  for(let i=0;i<3;i++){
+    svg.append(sv('rect',{x:px[i]-4,y:58,width:8,height:base-58,rx:4,style:'fill:var(--border)'}));
+    svg.append(txt(px[i],262,HN[i],{style:`fill:var(--ink);font-size:15px;${MONO}`}));
+    p[i].forEach((d,j)=>{
+      const w=40+d*34,h=26,x=px[i]-w/2,y=base-26*(j+1);
+      const hl=d===movedDisk;
+      svg.append(sv('rect',{x,y,width:w,height:h-3,rx:7,style:`fill:var(--chip${d});stroke:${hl?'var(--hi)':'var(--border)'};stroke-width:${hl?3:1}`}));
+      svg.append(txt(px[i],y+17,String(d),{style:`fill:var(--ink);font-size:13px;${MONO}`}));
+    });
+  }
+  canvas.append(svg);
+}
+
+/* 費波那契呼叫樹（前序 = 呼叫順序） */
+function fibCalls(n){
+  const nodes=[],edges=[]; let cnt=0;
+  (function rec(k,parent){
+    const id='v'+(cnt++);
+    nodes.push({data:{id,label:'F('+k+')'}});
+    if(parent) edges.push({data:{source:parent,target:id}});
+    if(k>=2){ rec(k-1,id); rec(k-2,id); }
+  })(n,null);
+  return {nodes,edges};
+}
+
+/* 序列搜尋 / 二分搜尋用資料 */
+const SEARCH_A=[11,15,23,45,69,193,199,208,303];
+
+/* 費波那契 */
+function fib(n){ let a=0,b=1; for(let i=0;i<n;i++){ [a,b]=[b,a+b]; } return a; }
+
+const PHI=(1+Math.sqrt(5))/2, PSI=(1-Math.sqrt(5))/2;
+
+Shell.mount({
+  chapter:'Chapter 3 · 遞迴與演算法', num:'03', title:'遞迴與演算法',
+  lead:'用「把大問題拆成小問題」描述集合、數列與演算法；再用閉式解與時間複雜度比較好壞。',
+  chips:[{t:'9 個概念'},{t:'入門',c:'c2'},{t:'含動畫'}],
+  stats:[{k:'概念數',v:'9'},{k:'章節',v:'3-1 ~ 3-3'}],
+  indexHref:'index.html',
+  prevHref:'02-ch2-proofs-number-theory.html', prevTitle:'Chapter 2 證明與數論',
+  nextHref:'04-ch4-sets-counting-probability.html', nextTitle:'Chapter 4 集合、計數與機率'
+},
+[
+  /* ===== 1. 遞迴定義 ===== */
+  { id:'recursive-definition', title:'遞迴定義',
+    desc:[
+      '遞迴定義（recursive definition）由兩部分組成：基底（base），直接指定最前面的幾個元素；遞迴步驟（recursive step），說明如何由已知元素產生新元素。只要兩部分都寫清楚，就能唯一決定整個集合或數列。',
+      '例 3-1-2：定義集合 S，空字串 ε 屬於 S；若 x ∈ S，則 10x 與 x01 也屬於 S。依序套用規則，前 10 個元素為 ε, 10, 01, 1010, 1001, 0101, 101010, 101001, 100101, 010101。',
+      '同一個元素可能由不同路徑產生（例如 1001 同時來自 10 的 x01 與 01 的 10x），集合中只保留一份，所以逐層產生時要去除重複。'
+    ],
+    glossary:[
+      {term:'遞迴定義',def:'用較小的元素定義較大的元素的定義方式。'},
+      {term:'基底（base）',def:'不需要再往回推的起始元素，例如這裡的空字串 ε。'},
+      {term:'遞迴步驟',def:'由已知元素套用規則產生新元素的規則，例如 x ↦ 10x、x ↦ x01。'},
+      {term:'空字串 ε',def:'長度為 0 的字串，寫作 ε。'}
+    ],
+    cases:[{title:'日常情境：資料夾結構',text:[
+      '電腦中的資料夾可以包含檔案與子資料夾，子資料夾又可以再包含子資料夾。這正是遞迴：基底是「空資料夾或只有檔案的資料夾」，遞迴步驟是「資料夾 = 若干檔案 + 若干個更小的資料夾」。',
+      '同理，例 3-1-2 的 S 就像一層層往裡放的盒子：每一層都由上一層「加 10 在前面」或「加 01 在後面」而來。'
+    ]}],
+    build(stage,ctx){
+      const levels=[['ε'],['10','01'],['1010','1001','0101'],['101010','101001','100101','010101']];
+      const cap=['基底：空字串 ε 屬於 S（第 0 層，1 個元素）',
+                 '第 1 層：對 ε 套用 10x 得 10；套用 x01 得 01',
+                 '第 2 層：對 10 與 01 套用規則，得 1010、1001、0101（1001 出現兩次，只算一個）',
+                 '第 3 層：得 101010、101001、100101、010101。前 10 個元素已列完'];
+      const steps=cap.map((c,k)=>({caption:c,run(canvas){
+        let total=0;
+        for(let l=0;l<=k;l++){
+          const row=ctx.el('div',{style:'margin:8px 0'});
+          row.append(ctx.el('span',{class:'pill'},`第 ${l} 層`),' ');
+          levels[l].forEach(s=>{ total++; row.append(ctx.el('span',{class:'chip'+(l?' c'+(l%3+1):'')},s),' '); });
+          canvas.append(row);
+        }
+        canvas.append(ctx.el('div',{style:`${MONO}font-size:14px;margin-top:10px;color:var(--muted)`},`目前已列出 ${total} 個元素`));
+      }}));
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 2. 費波那契遞迴樹 ===== */
+  { id:'fibonacci-tree', title:'費波那契遞迴樹',
+    desc:[
+      '費波那契數列定義為 F(0)=0、F(1)=1，且對 n≥2 有 F(n)=F(n−1)+F(n−2)。這是典型的遞迴定義：兩個基底加上一條遞迴步驟。',
+      '若直接照定義寫成遞迴程式，計算 F(5) 會形成一棵「呼叫樹」：每個節點是一次函式呼叫，共 15 次呼叫。注意 F(2) 被算了 3 次、F(1) 被算了 5 次，這是遞迴計算效率低的原因，也是後面演算法分析要處理的問題。',
+      '下面的動畫依呼叫順序（先左後右，深度優先）逐步點亮節點。'
+    ],
+    glossary:[
+      {term:'費波那契數列',def:'0, 1, 1, 2, 3, 5, 8, … 每項是前兩項之和的數列。'},
+      {term:'遞迴呼叫樹',def:'把一次遞迴計算展開成樹狀圖，每個節點代表一次呼叫。'},
+      {term:'基底',def:'F(0)=0 與 F(1)=1，遇到時直接回傳，不再往下呼叫。'},
+      {term:'重複計算',def:'同一個子問題在呼叫樹中出現多次，造成多餘的工作。'}
+    ],
+    table:{caption:'費波那契數 F(n)', head:['n','0','1','2','3','4','5','6','7','8','9','10'],
+      rows:[['F(n)','0','1','1','2','3','5','8','13','21','34','55']], hi:[]},
+    cases:[{title:'日常情境：爬樓梯的走法',text:[
+      '一次可以爬 1 階或 2 階，爬到第 n 階的走法數正好是 F(n+1)：爬 1 階時有 1 種走法，爬 2 階有 2 種（1+1 或 2），爬 3 階有 3 種（1+1+1、1+2、2+1）……。',
+      '若想知道爬 5 階有幾種走法，就用上面的遞迴樹：先決定最後一步是 1 階還是 2 階，再分別問剩下的樓梯有幾種走法。'
+    ]}],
+    build(stage,ctx){
+      const T=fibCalls(5);
+      const bg=ctx.cssVar('--card2')||'#efe6d8', ac=ctx.cssVar('--accent')||'#c0562f', acs=ctx.cssVar('--accent-soft')||'#f3d6c4';
+      const ink=ctx.cssVar('--ink')||'#222', mu=ctx.cssVar('--muted')||'#888', bd=ctx.cssVar('--border')||'#ccc';
+      const box=ctx.el('div'); stage.append(box);
+      const cy=ctx.cy(box,[...T.nodes,...T.edges],[
+        {selector:'node',style:{'background-color':bg,'label':'data(label)','color':ink,'font-size':12,'text-valign':'center','text-halign':'center','width':52,'height':30,'shape':'round-rectangle','border-width':1,'border-color':bd}},
+        {selector:'edge',style:{'width':1.5,'line-color':mu,'target-arrow-color':mu,'target-arrow-shape':'triangle','curve-style':'bezier'}},
+        {selector:'.seen',style:{'background-color':acs}},
+        {selector:'.cur',style:{'background-color':ac,'color':'#fff','border-width':2,'border-color':ac}}
+      ],{name:'breadthfirst',directed:true,roots:'#v0',spacing:16,padding:12});
+      const steps=T.nodes.map((nd,k)=>({
+        caption:`第 ${k+1} 次呼叫：${nd.data.label}`+(parseInt(nd.data.label.slice(2))<2?'（基底，直接回傳）':'（需再呼叫 F(n−1) 與 F(n−2)）'),
+        run(){
+          if(!cy) return;
+          cy.nodes().removeClass('cur');
+          for(let j=0;j<=k;j++){ const el=cy.getElementById(T.nodes[j].data.id); el.addClass(j===k?'cur':'seen'); }
+        }
+      }));
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 3. 河內塔（動畫圓盤） ===== */
+  { id:'hanoi', title:'河內塔（動畫）',
+    desc:[
+      '河內塔有 3 根柱子與大小不同的圓盤。起始時圓盤由大到小疊在 A 柱上，目標是全部搬到 C 柱，且每次只能搬最上面的一個圓盤，而且大圓盤不能放在小圓盤上面。',
+      '遞迴想法：要搬 n 個圓盤，先把上面 n−1 個搬到輔助柱（B），再把最大的圓盤搬到目標柱（C），最後把 n−1 個圓盤從 B 搬到 C。子問題與原問題結構相同，只是圓盤少一個。',
+      '3 個圓盤需要 7 步（2³−1）。下面的動畫依序顯示每一步。'
+    ],
+    glossary:[
+      {term:'河內塔（Tower of Hanoi）',def:'由 Édouard Lucas 於 1883 年提出的益智遊戲，目標是用最少的步數搬移整疊圓盤。'},
+      {term:'圓盤（disk）',def:'遊戲中有不同直徑的圓盤，只能疊在比自己大的圓盤上。'},
+      {term:'輔助柱',def:'搬移過程中暫時放置圓盤的柱子，這裡是 B 柱。'},
+      {term:'遞迴分解',def:'把 n 個圓盤的問題拆成兩個 n−1 圓盤的子問題加上一次搬移。'}
+    ],
+    table:{caption:'3 個圓盤的 7 步解法（圓盤編號 1 最小）', head:['步','圓盤','從','到'],
+      rows:[['1','1','A','C'],['2','2','A','B'],['3','1','C','B'],['4','3','A','C'],['5','1','B','A'],['6','2','B','C'],['7','1','A','C']], hi:[]},
+    cases:[{title:'日常情境：搬一疊盤子',text:[
+      '餐廳收拾一疊由大到小的盤子：只能一次拿最上面的一個，而且大盤子不能放在小盤子上。要把整疊移到另一個架子，就要用到河內塔的規則。',
+      '若一疊有 3 個盤子，最少要移 7 次；盤子數每多一個，步數大約加倍。'
+    ]}],
+    build(stage,ctx){
+      const n=3, mv=hanoiMoves(n);
+      const steps=[];
+      steps.push({caption:'初始：3 個圓盤由大到小疊在 A 柱，最小的在最上面',run(c){ drawPegs(c,n,hanoiPegsAt(n,mv,0),null); }});
+      mv.forEach(([d,f,t],i)=>{
+        const k=i+1;
+        steps.push({
+          caption: k===mv.length ? `第 ${k} 步：圓盤 ${d} 從 ${HN[f]} 柱移到 ${HN[t]} 柱。完成：共 ${k} 步 = 2³ − 1` : `第 ${k} 步：圓盤 ${d} 從 ${HN[f]} 柱移到 ${HN[t]} 柱`,
+          run(c){ drawPegs(c,n,hanoiPegsAt(n,mv,k),d); }
+        });
+      });
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 4. 河內塔的遞迴關係式 ===== */
+  { id:'hanoi-recurrence', title:'河內塔的遞迴關係式',
+    desc:[
+      '令 H(n) 為搬移 n 個圓盤所需的最少步數。由遞迴分解可得：H(1)=1，且 H(n)=2·H(n−1)+1。前一項 2·H(n−1) 是把上面 n−1 個圓盤搬兩次（去、回），加上中間搬最大圓盤的 1 步。',
+      '解這個遞迴關係式可得閉式解 H(n)=2ⁿ−1（可用數學歸納法證明：若 H(n−1)=2ⁿ⁻¹−1，則 2(2ⁿ⁻¹−1)+1 = 2ⁿ−1）。步數隨圓盤數呈指數成長。',
+      '若 64 個圓盤、每秒搬一步，需要 2⁶⁴−1 ≈ 1.845×10¹⁹ 秒；換算約 5,850 億年（投影片數字為 584.9 billion 年），遠超過宇宙年齡 137 億年。下方動畫依序算出每一項。'
+    ],
+    glossary:[
+      {term:'遞迴關係式（recurrence relation）',def:'用前面幾項表示下一項的等式，例如 H(n)=2H(n−1)+1。'},
+      {term:'閉式解（closed form）',def:'不含遞迴、可直接代入 n 算出結果的公式，例如 2ⁿ−1。'},
+      {term:'數學歸納法',def:'先證明基底成立，再假設 n−1 成立並推出 n 也成立的證明方法。'},
+      {term:'指數成長',def:'每增加一個單位，數值約乘上一個固定倍數，例如每多一個圓盤步數約加倍。'}
+    ],
+    table:{caption:'H(n) 的前 6 項', head:['n','1','2','3','4','5','6'], rows:[['H(n)','1','3','7','15','31','63']], hi:[]},
+    cases:[{title:'日常情境：傳訊息的指數擴散',text:[
+      '假設每人每次把訊息轉傳給 2 人，轉傳鏈長度 n 時的人數與河內塔的步數結構相似：每層都是上一層的 2 倍。',
+      '河內塔的遞迴式與閉式解 2ⁿ−1 說明：只要每層的工作量是前一層的 2 倍，總量就會呈指數成長。'
+    ]}],
+    build(stage,ctx){
+      const H=[0,1]; for(let n=2;n<=7;n++) H[n]=2*H[n-1]+1;
+      const steps=[];
+      for(let n=1;n<=7;n++){
+        steps.push({caption: n===1 ? 'H(1)=1：只有 1 個圓盤，搬 1 步' : `H(${n}) = 2·H(${n-1}) + 1 = 2·${H[n-1]} + 1 = ${H[n]}`,
+          run(c){
+            drawBars(c,H.slice(1,n+1),(i)=>i===n-1?'fill:var(--accent-soft);stroke:var(--accent);stroke-width:2':'fill:var(--card2);stroke:var(--border)',
+              (i)=>`n=${i+1}`,1.5);
+          }});
+      }
+      steps.push({caption:'閉式解：H(n) = 2ⁿ − 1。代回遞迴式驗證：2(2ⁿ⁻¹−1)+1 = 2ⁿ−1',run(c){
+        drawBars(c,H.slice(1,8),()=> 'fill:var(--card2);stroke:var(--border)',(i)=>`n=${i+1}`,1.5);
+        para(c,'H(n) = 2ⁿ − 1 ：n=3 → 7、n=7 → 127');
+      }});
+      steps.push({caption:'64 個圓盤：2⁶⁴ − 1 = 18,446,744,073,709,551,615 步；每秒一步約需 5,850 億年',run(c){
+        para(c,'2⁶⁴ − 1 ≈ 1.845 × 10¹⁹ 步');
+        para(c,'每秒搬 1 步 → 約 584.9 billion 年（投影片數字）');
+        para(c,'宇宙年齡約 13.7 billion 年，所以這個「世界末日傳說」不可能成真。');
+      }});
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 5. 等差級數求和 ===== */
+  { id:'arithmetic-sum', title:'等差級數求和',
+    desc:[
+      '等差數列（arithmetic sequence）是相鄰兩項的差固定為 d 的數列，首項為 a，第 n 項 aₙ = a + (n−1)d。',
+      '求和 S = a + (a+d) + … + aₙ 時，高斯的配對法：把序列反過來加一次，每一對首尾相加都等於 a + aₙ，共 n 對，所以 2S = n(a + aₙ)，得到 S = n(a + aₙ)/2。',
+      '以 1 到 10 為例：S = 10·(1+10)/2 = 55。下方動畫把配對過程逐步畫出來。'
+    ],
+    glossary:[
+      {term:'等差數列',def:'相鄰項的差都相同的數列，例如 1, 2, 3, …。'},
+      {term:'公差 d',def:'等差數列相鄰兩項的固定差值。'},
+      {term:'首項 a₁',def:'數列的第一項。'},
+      {term:'配對法',def:'把首尾配對，每對和相同，用乘法代替一個一個加。'}
+    ],
+    cases:[{title:'日常情境：健身計畫的總時長',text:[
+      '一個健身計畫第一週每天練 10 分鐘，之後每週多 2 分鐘，連續 8 週。第 8 週是 10+2·7 = 24 分鐘，所以總時長 S = 8·(10+24)/2 = 136 分鐘。',
+      '這正是等差數列求和：首項 a=10、公差 d=2、項數 n=8。'
+    ]}],
+    build(stage,ctx){
+      const V=[1,2,3,4,5,6,7,8,9,10];
+      const pairFill=(i)=> i<5 ? 'fill:var(--accent-soft);stroke:var(--accent);stroke-width:2' : 'fill:var(--chip2);stroke:var(--border);stroke-width:1';
+      const steps=[
+        {caption:'Gauss 的想法：1 到 10 一個一個加太慢，先看長條圖的形狀',run(c){ drawBars(c,V,null,null,20); }},
+        {caption:'最左的 1 與最右的 10 配對：1 + 10 = 11',run(c){
+          drawBars(c,V,(i)=> (i===0||i===9)?'fill:var(--accent-soft);stroke:var(--accent);stroke-width:2':'fill:var(--card2);stroke:var(--border)',null,20);
+        }},
+        {caption:'每一對的和都是 11，共 5 對：5 × 11 = 55',run(c){
+          drawBars(c,V,(i)=> i<5 ? 'fill:var(--accent-soft);stroke:var(--accent);stroke-width:2' : 'fill:var(--chip2);stroke:var(--border)',null,20);
+          para(c,'左半（藍底）與右半（黃底）一一配對，每對和為 11');
+        }},
+        {caption:'公式：S = n(a₁+aₙ)/2 = 10·(1+10)/2 = 55',run(c){
+          drawBars(c,V,()=> 'fill:var(--card2);stroke:var(--border)',null,20);
+          para(c,'S = n(a₁ + aₙ)/2 = 10 × 11 / 2 = 55');
+        }}
+      ];
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 6. 等比級數求和 ===== */
+  { id:'geometric-sum', title:'等比級數求和',
+    desc:[
+      '等比數列（geometric sequence）是相鄰兩項的比固定為 r（公比）的數列，第 n 項 aₙ = a·rⁿ⁻¹。',
+      '求和 S = a + ar + ar² + … + arⁿ⁻¹。把 S 乘上 r 得 rS，兩式相減，中間項全部消掉：S − rS = a − arⁿ，所以當 r ≠ 1 時 S = a(1 − rⁿ)/(1 − r)。',
+      '以 r=2、a=1、n=5 為例：1+2+4+8+16 = 2⁵−1 = 31。下方動畫用方塊長條展示每一列的加倍，再推出公式。'
+    ],
+    glossary:[
+      {term:'等比數列',def:'相鄰項的比都相同的數列，例如 1, 2, 4, 8, …。'},
+      {term:'公比 r',def:'等比數列相鄰兩項的固定比值。'},
+      {term:'錯位相減',def:'把 S 與 rS 相減，讓中間項互相抵消的求和技巧。'},
+      {term:'等比級數',def:'等比數列各項的和。'}
+    ],
+    cases:[{title:'日常情境：訊息轉傳的總人數',text:[
+      '一則訊息第 1 天有 1 人收到，之後每天每人再轉給 2 位新朋友，所以第 k 天新增 2^(k−1) 人。前 5 天的總人數就是 1+2+4+8+16 = 31。',
+      '套公式：a=1、r=2、n=5，S = 1·(2⁵−1)/(2−1) = 31。'
+    ]}],
+    build(stage,ctx){
+      const rows=[1,2,4,8,16];
+      function draw(c,k,extra){
+        const W=640,H=270; const svg=svRoot(W,H,340);
+        for(let i=0;i<k;i++){
+          const y=18+i*46; const cnt=2**i;
+          svg.append(txt(10,y+14,`${i}`,{anchor:'start',style:`fill:var(--muted);font-size:13px;${MONO}`}));
+          for(let j=0;j<cnt;j++){
+            svg.append(sv('rect',{x:40+j*24,y:y,width:18,height:18,rx:3,style:'fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5'}));
+          }
+          svg.append(txt(44+cnt*24+8,y+14,`= ${cnt}`,{anchor:'start',style:`fill:var(--ink);font-size:13px;${MONO}`}));
+        }
+        c.append(svg);
+        if(extra) para(c,extra);
+      }
+      const steps=[
+        {caption:'第 0 天：1 人（a = 1）',run(c){ draw(c,1); }},
+        {caption:'第 1 天：每人轉給 2 人，新增 2 人（r = 2）',run(c){ draw(c,2); }},
+        {caption:'第 2 天：新增 4 人',run(c){ draw(c,3); }},
+        {caption:'第 3 天：新增 8 人',run(c){ draw(c,4); }},
+        {caption:'第 4 天：新增 16 人',run(c){ draw(c,5); }},
+        {caption:'S = 1 + 2 + 4 + 8 + 16 = 31',run(c){ draw(c,5,'S = 1+2+4+8+16 = 31'); }},
+        {caption:'錯位相減：2S − S = (2+4+8+16+32) − (1+2+4+8+16) = 32 − 1',run(c){ draw(c,5,'2S = 2+4+8+16+32 ；2S − S = 32 − 1 = 31，所以 S = 2⁵ − 1'); }},
+        {caption:'一般公式：S = a(1 − rⁿ)/(1 − r)（r ≠ 1）；a=1、r=2、n=5 → 31',run(c){ draw(c,5,'S = a(1 − rⁿ)/(1 − r) = 1·(1 − 2⁵)/(1 − 2) = 31'); }}
+      ];
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 7. 一階遞迴關係式 ===== */
+  { id:'first-order-recurrence', title:'一階遞迴關係式',
+    desc:[
+      '一階線性遞迴關係式（linear first-order recurrence）形如 aₙ = r·aₙ₋₁ + c，要配合初值 a₀。它表示每一項只依賴前一項。',
+      '展開法：aₙ = r·aₙ₋₁ + c = r²aₙ₋₂ + c(r+1) = … 。當 r ≠ 1 時，閉式解為 aₙ = rⁿ(a₀ − c/(1−r)) + c/(1−r)。若 |r| < 1，數列會收斂到 c/(1−r)。',
+      '例子：a₀=10、aₙ = 0.5·aₙ₋₁ + 4，閉式解 aₙ = 8 + 2·(0.5)ⁿ，數列由 10, 9, 8.5, 8.25, … 逐漸靠近 8。下方動畫逐項比較遞迴值與閉式解。',
+      '來源 Example 3-2-2 的讀取距離表（下表）也是一階遞迴的情境：讀頭每移動一個軌道，距離就增加或減少 1。（表格為投影片文字取出）'
+    ],
+    glossary:[
+      {term:'一階遞迴關係式',def:'第 n 項只由第 n−1 項決定的遞迴式，例如 aₙ = r·aₙ₋₁ + c。'},
+      {term:'初值（initial condition）',def:'遞迴式開始時的已知值，例如 a₀。'},
+      {term:'展開法（unfolding）',def:'把遞迴式一層層代入，直到看出規律並得到閉式解。'},
+      {term:'收斂',def:'數列隨 n 增大而越來越接近某個固定值。'}
+    ],
+    table:{caption:'Example 3-2-2：磁碟讀取距離（來源→目標 軌道）', head:['來源\\目標','1','2','3','4','5'],
+      rows:[['1','0','1','2','3','4'],['2','1','0','1','2','3'],['3','2','1','0','1','2'],['4','3','2','1','0','1'],['5','4','3','2','1','0']], hi:[]},
+    cases:[{title:'日常情境：每月餘額與固定存入',text:[
+      '每月初把上個月餘額的一半保留，再存入 4 萬元。設第 0 個月餘額為 10 萬元，則 aₙ = 0.5·aₙ₋₁ + 4。',
+      '閉式解說明長期餘額會穩定在 8 萬元附近：一階遞迴的收斂，就是「一半被消掉、一半固定補進」的平衡結果。'
+    ]}],
+    build(stage,ctx){
+      const N=6, a=[10]; for(let k=1;k<=N;k++) a[k]=0.5*a[k-1]+4;
+      const closed=k=>8+2*Math.pow(0.5,k);
+      const steps=[];
+      for(let k=0;k<=N;k++){
+        steps.push({caption:k===0 ? 'a₀ = 10（初值）' : `a${k} = 0.5 · a${k-1} + 4 = ${a[k]}；閉式解 8 + 2·(0.5)${k} = ${closed(k)} ✓`,
+          run(c){
+            const W=640,H=250; const svg=svRoot(W,H,320);
+            const Y=v=>220-(v-7)*60, X=i=>70+i*90;
+            svg.append(sv('line',{x1:60,y1:Y(8),x2:620,y2:Y(8),style:'stroke:var(--ok);stroke-dasharray:6 5;stroke-width:2'}));
+            svg.append(txt(620,Y(8)-8,'極限 8',{anchor:'end',style:`fill:var(--ok);font-size:13px;${MONO}`}));
+            svg.append(sv('line',{x1:60,y1:Y(7),x2:620,y2:Y(7),style:'stroke:var(--border)'}));
+            for(let i=0;i<=k;i++){
+              svg.append(txt(X(i),238,`n=${i}`,{style:`fill:var(--muted);font-size:12px;${MONO}`}));
+              svg.append(sv('circle',{cx:X(i),cy:Y(a[i]),r:i===k?9:6,style:i===k?'fill:var(--accent);stroke:var(--accent)':'fill:var(--card2);stroke:var(--muted)'}));
+              svg.append(txt(X(i),Y(a[i])-14,a[i].toFixed(3).replace(/\.?0+$/,''),{style:`fill:var(--ink);font-size:12px;${MONO}`}));
+            }
+            c.append(svg);
+          }});
+      }
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 8. 二階線性遞迴與閉式解 ===== */
+  { id:'second-order-closed-form', title:'二階遞迴與閉式解',
+    desc:[
+      '二階線性遞迴關係式形如 aₙ = A·aₙ₋₁ + B·aₙ₋₂。解法：寫出特徵方程式 x² = Ax + B，求出特徵根 r₁、r₂。若兩根不同，則 aₙ = α·r₁ⁿ + β·r₂ⁿ，再由 a₀、a₁ 決定 α、β。',
+      '費波那契數列 F(n) = F(n−1) + F(n−2) 的特徵方程式是 x² = x + 1，特徵根為 φ = (1+√5)/2 ≈ 1.618 與 ψ = (1−√5)/2 ≈ −0.618。代入初值後得到閉式解（Binet 公式）：F(n) = (φⁿ − ψⁿ)/√5。',
+      '來源註明此推導需要微積分／線性代數的知識。下方動畫列出 F(n) 的遞迴值，並與閉式解的數值逐項比對。'
+    ],
+    glossary:[
+      {term:'二階線性遞迴',def:'第 n 項由前兩項線性組合決定的遞迴式。'},
+      {term:'特徵方程式',def:'把 aₙ = A·aₙ₋₁ + B·aₙ₋₂ 中的 aₙ 換成 x²、aₙ₋₁ 換成 x、aₙ₋₂ 換成 1 得到的二次方程式。'},
+      {term:'黃金比例 φ',def:'(1+√5)/2 ≈ 1.618，是費波那契數列的增長率。'},
+      {term:'Binet 公式',def:'費波那契數的閉式解 F(n) = (φⁿ − ψⁿ)/√5。'}
+    ],
+    table:{caption:'特徵根', head:['符號','定義','近似值'],
+      rows:[['φ','(1+√5)/2','1.618'],['ψ','(1−√5)/2','−0.618'],['√5','—','2.236']], hi:[]},
+    cases:[{title:'日常情境：兔子繁殖問題',text:[
+      '費波那契原本的問題：一對兔子出生一個月後成熟，之後每月生一對。第 n 個月的兔子對數就是 F(n)。',
+      '每個月的新生兔子數等於兩個月前的成熟兔子數，因此 F(n)=F(n−1)+F(n−2)。用閉式解可以直接算出第 50 個月的對數，不必逐月累加。'
+    ]}],
+    build(stage,ctx){
+      const N=10; const steps=[];
+      for(let n=0;n<=N;n++){
+        steps.push({caption:n===0?'F(0)=0、F(1)=1 為基底；之後每一列用遞迴值與閉式解比對':`n=${n}：遞迴值 F(${n}) = ${fib(n)}；閉式解 (φ${n}−ψ${n})/√5 ≈ ${((Math.pow(PHI,n)-Math.pow(PSI,n))/Math.sqrt(5)).toFixed(3)}`,
+          run(c){
+            const tbl=ctx.el('table',{class:'tbl'});
+            tbl.append(ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'n'),ctx.el('th',null,'遞迴 F(n)'),ctx.el('th',null,'閉式解 (φⁿ−ψⁿ)/√5'),ctx.el('th',null,'相符'))));
+            const body=ctx.el('tbody'); tbl.append(body);
+            for(let i=0;i<=n;i++){
+              const cf=(Math.pow(PHI,i)-Math.pow(PSI,i))/Math.sqrt(5);
+              body.append(ctx.el('tr',{class:i===n?'hi':''},ctx.el('td',null,String(i)),ctx.el('td',null,String(fib(i))),ctx.el('td',null,cf.toFixed(4)),ctx.el('td',null,Math.round(cf)===fib(i)?'✓':'✗')));
+            }
+            c.append(tbl);
+          }});
+      }
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 9. 序列搜尋 vs 二分搜尋 ===== */
+  { id:'sequential-vs-binary-search', title:'序列搜尋 vs 二分搜尋',
+    desc:[
+      '同一個任務（找出 199 在已排序陣列中的位置）可以有不同的做法。序列搜尋（sequential search）從第一格開始一格一格比較，直到找到為止，在 index 6 找到 199 要比較 7 次。',
+      '二分搜尋（binary search）利用陣列已排序：取中間點 index 4（值 69），因為 199 > 69，答案一定在右半部；再取 index 6 即為 199，只要比較 2 次。每次都把範圍砍半，這就是「猜數字遊戲」的策略。',
+      '時間複雜度（time complexity）描述步數隨資料量 n 的成長方式：序列搜尋最壞情況是 n 次，二分搜尋約 log₂n 次。這個比較是第 3 章 3-3 節的核心想法，細節會在演算法與資料結構課程深入。'
+    ],
+    glossary:[
+      {term:'序列搜尋',def:'從頭到尾逐一比較，直到找到目標或走完整個陣列。'},
+      {term:'二分搜尋',def:'在已排序陣列中，每次比較中間點並捨棄不可能的一半。'},
+      {term:'時間複雜度',def:'演算法所需步數隨輸入大小增加的成長趨勢。'},
+      {term:'已排序陣列',def:'元素由小到大排列的陣列，二分搜尋的前提條件。'}
+    ],
+    table:{caption:'查找 199 的比較次數', head:['方法','找到位置','比較次數','增長趨勢'],
+      rows:[['序列搜尋','index 6','7 次','與 n 成正比'],['二分搜尋','index 6','2 次','約 log₂n']], hi:[1]},
+    cases:[{title:'日常情境：通訊錄與猜數字',text:[
+      '在手機通訊錄裡找「王」，會先翻到中間，再決定往前或往後，這就是二分搜尋；逐筆翻找則是序列搜尋。',
+      '猜 1 到 100 的數字時，每次問「大於還是小於」並砍掉一半，最多 7 次就能猜中（log₂100 ≈ 6.6）。'
+    ]}],
+    build(stage,ctx){
+      const A=SEARCH_A, T=199;
+      const steps=[];
+      for(let i=0;i<=6;i++){
+        steps.push({caption:`序列搜尋：比較 A[${i}] = ${A[i]} 與 199 ${A[i]===T?'，相等，找到！':'，不相等，往右看下一格'}`,run(c){
+          cellRow(c,A,A.map((_,j)=> j<i?'seen':(j===i?(A[i]===T?'found':'cur'):'')));
+        }});
+      }
+      steps.push({caption:'二分搜尋：lo=0、hi=8，中間點 mid=4，A[4] = 69 < 199 → 只留右半，lo=5',run(c){
+        cellRow(c,A,A.map((_,j)=> j===4?'cur':''),A.map((_,j)=> j===0?'lo':j===8?'hi':j===4?'mid':String(j)));
+      }});
+      steps.push({caption:'lo=5、hi=8，中間點 mid=6，A[6] = 199 = 199 → 找到！只比較了 2 次',run(c){
+        cellRow(c,A,A.map((_,j)=> j===6?'found':''),A.map((_,j)=> j===5?'lo':j===8?'hi':j===6?'mid':String(j)));
+      }});
+      steps.push({caption:'比較：序列搜尋 7 次、二分搜尋 2 次。資料量越大，差距越明顯',run(c){
+        cellRow(c,A,A.map((_,j)=> j===6?'found':''));
+        para(c,'序列搜尋：最壞 n 次　｜　二分搜尋：約 log₂n 次');
+      }});
+      ctx.stepper(steps);
+    }
+  }
+]);
+</script></body></html>

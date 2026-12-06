@@ -1,0 +1,459 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 4 集合、計數與機率 · 離散數學</title><link rel="stylesheet" href="lib/shell.css"></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+/* ---------- 共用小工具（只用 Shell 提供的 DOM/SVG 建構器，不使用 innerHTML 放來源文字） ---------- */
+const H=(tag,attrs,...kids)=>Shell.el(tag,attrs,...kids);
+const E=(tag,attrs,...kids)=>Shell.svgEl(tag,attrs,...kids);
+const T=(x,y,s,st)=>E('text',{x:x,y:y,'text-anchor':'middle','dominant-baseline':'middle',style:st||'fill:var(--ink);font-size:14px'},s);
+const fact=n=>{let x=1;for(let i=2;i<=n;i++)x*=i;return x;};
+const P=(n,r)=>{let x=1;for(let i=0;i<r;i++)x*=(n-i);return x;};
+const C=(n,r)=>{if(r<0||r>n)return 0;let x=1;for(let i=1;i<=r;i++)x=x*(n-r+i)/i;return Math.round(x);};
+function perms(arr){if(arr.length<=1)return[arr];const out=[];arr.forEach((x,i)=>{perms([...arr.slice(0,i),...arr.slice(i+1)]).forEach(p=>out.push([x,...p]));});return out;}
+function pascalRows(N){const rows=[[1]];for(let r=1;r<=N;r++){const p=rows[r-1],row=[1];for(let k=1;k<r;k++)row.push(p[k-1]+p[k]);row.push(1);rows.push(row);}return rows;}
+
+/* 二元 Venn（共 55 人：CS 15、IS 17、雙主修 5） */
+function venn2(on){
+  return E('g',null,
+    E('rect',{x:4,y:4,width:512,height:322,rx:14,style:`fill:none;stroke:${on.O?'var(--hi)':'var(--border)'};stroke-width:${on.O?4:2}`}),
+    T(440,24,'全體 55 人','fill:var(--muted);font-size:13px'),
+    E('circle',{cx:190,cy:180,r:100,style:`fill:${on.A?'var(--blue)':'none'};fill-opacity:.22;stroke:var(--blue);stroke-width:2`}),
+    E('circle',{cx:310,cy:180,r:100,style:`fill:${on.B?'var(--accent)':'none'};fill-opacity:.22;stroke:var(--accent);stroke-width:2`}),
+    T(110,62,'CS 主修','fill:var(--blue);font-size:15px;font-weight:700'),
+    T(390,62,'IS 主修','fill:var(--accent);font-size:15px;font-weight:700'),
+    ...[[130,180,'10','A'],[250,180,'5','AB'],[370,180,'12','B'],[60,290,'28（都不是）','O']].map(([x,y,t,k])=>E('g',null,
+      E('rect',{x:x-(t.length>3?70:26),y:y-16,width:t.length>3?140:52,height:32,rx:10,style:`fill:${on[k]?'var(--hi)':'var(--card2)'};stroke:var(--border)`}),
+      T(x,y,t,'fill:var(--ink);font-size:15px;font-weight:700'))));
+}
+
+/* 多重原理樹狀圖：CH 為每個決策的選項 */
+const CH=[['卡牌','PS5'],['我家','Josh家'],['Cheetos','Pringles','Milano']];
+function treeSVG(depth){
+  const n=CH.reduce((a,o)=>a*o.length,1),ROW=32,TOP=30;
+  const yL=i=>TOP+i*ROW;
+  const cnt=k=>CH.slice(0,k).reduce((a,o)=>a*o.length,1);
+  const yOf=(k,j)=>{if(k===0)return(yL(0)+yL(n-1))/2;const S=n/cnt(k);return(yL(j*S)+yL(j*S+S-1))/2;};
+  const X=k=>50+k*150;
+  const kids=[];
+  for(let k=1;k<=depth;k++)for(let j=0;j<cnt(k);j++){
+    const p=Math.floor(j/CH[k-1].length);
+    kids.push(E('line',{x1:X(k-1),y1:yOf(k-1,p),x2:X(k),y2:yOf(k,j),style:'stroke:var(--muted);stroke-width:1.5'}));
+  }
+  kids.push(E('circle',{cx:X(0),cy:yOf(0,0),r:12,style:'fill:var(--accent)'}),T(X(0),yOf(0,0)-24,'開始','fill:var(--muted);font-size:12px'));
+  for(let k=1;k<=depth;k++)for(let j=0;j<cnt(k);j++){
+    const y=yOf(k,j),opt=CH[k-1][j%CH[k-1].length];
+    kids.push(E('circle',{cx:X(k),cy:y,r:11,style:`fill:${k===depth?'var(--hi)':'var(--card2)'};stroke:var(--ink2)`}));
+    kids.push(T(X(k),y-20,opt,'fill:var(--ink);font-size:12px'));
+  }
+  const total=cnt(depth);
+  kids.push(T(330,yL(n-1)+30,`目前共 ${total} 條路徑`,'fill:var(--ink);font-size:15px;font-weight:700'));
+  return kids;
+}
+
+/* 決策樹上方的文字：第 k 個決策的選項數 */
+const DET=[[1,'2 種'],[2,'2 × 2 = 4'],[3,'2 × 2 × 3 = 12']];
+
+/* 組合用 */
+const COMBOS=[['A','B','C'],['A','B','D'],['A','C','D'],['B','C','D']];
+
+/* 撲克牌 / 骰子 */
+const DICE_EVENTS=[
+  {name:'點數和 = 6',f:(a,b)=>a+b===6},
+  {name:'至少一顆為 2',f:(a,b)=>a===2||b===2},
+  {name:'兩顆都是偶數',f:(a,b)=>a%2===0&&b%2===0},
+  {name:'點數和 ≥ 10',f:(a,b)=>a+b>=10}
+];
+
+/* 條件機率：1000 人模型（盛行率 5%，敏感度 90%，特異度 80%） */
+const POP={users:50,nonusers:950,tpUsers:45,fpNon:190};
+
+Shell.mount({
+  chapter:'Chapter 4 · 集合、計數與機率', num:'04', title:'集合、計數與機率',
+  lead:'從集合與文氏圖，到排列組合、鴿籠原理、二項式係數與貝氏定理：計數是機率的基礎。',
+  chips:[{t:'10 個概念'},{t:'入門',c:'c2'}],
+  stats:[{k:'概念數',v:'10'}],
+  indexHref:'index.html',
+  prevHref:'03-ch3-recursion-algorithms.html', prevTitle:'Chapter 3 遞迴與演算法分析',
+  nextHref:'05-ch5-relations-functions-matrices.html', nextTitle:'Chapter 5 關係、函數與矩陣'
+},
+[
+/* ======================= 1. 集合與文氏圖 ======================= */
+{id:'sets-venn', title:'集合與文氏圖',
+ desc:[
+  '集合（set）是一群相異、無順序的物件所組成的整體。x ∈ A 表示 x 屬於集合 A，x ∉ A 表示不屬於。若 A 的每個元素都在 B 中，稱 A 是 B 的子集合（A ⊆ B）；以 S 的所有子集合為元素所組成的集合稱為冪集 P(S)，若 |S| = n，則 |P(S)| = 2ⁿ。',
+  '在全集合 U 之下，我們可以定義二元運算（聯集 A ∪ B、交集 A ∩ B、差集 A − B）與一元運算（補集 A′）。這些運算的結果仍是集合，因此能像數字的加減一樣組合使用。文氏圖用圓形區域表示這些運算，是判斷集合恆等式最直觀的方法。',
+  '來源投影片的 Sets and Notations、Union / Intersection、Complement、Difference 等頁為圖片，此例為教科書內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'元素',def:'集合中的每一個物件；元素不重複計算。'},
+  {term:'子集合',def:'A ⊆ B：A 的每個元素都屬於 B。空集合 ∅ 是任何集合的子集合。'},
+  {term:'冪集 P(S)',def:'S 的所有子集合所組成的集合，|P(S)| = 2ⁿ。'},
+  {term:'聯集 A ∪ B',def:'屬於 A 或屬於 B（或兩者）的元素。'},
+  {term:'交集 A ∩ B',def:'同時屬於 A 與 B 的元素。'},
+  {term:'補集 A′ / 差集 A − B',def:'A′ 是 U 中不在 A 的元素；A − B 是屬於 A 但不屬於 B 的元素。'}],
+ cases:[{title:'日常情境：班上的社團',text:[
+   '班上 10 位同學編號 1 到 10 。數學社 A = {1,2,3,4,5,6}，程式社 B = {4,5,6,7,8}。',
+   '兩社都參加的是 A ∩ B = {4,5,6}；至少參加一社的是 A ∪ B = {1,…,8}；兩社都沒參加的是 (A ∪ B)′ = {9,10}。']}],
+ build(stage,ctx){
+  const U=[1,2,3,4,5,6,7,8,9,10],A=[1,2,3,4,5,6],B=[4,5,6,7,8];
+  const pos={1:[130,170],2:[150,235],3:[200,130],4:[262,165],5:[265,200],6:[262,240],7:[385,170],8:[405,235],9:[60,60],10:[470,60]};
+  const steps=[
+   {caption:'A ∪ B：屬於 A 或屬於 B（含兩者）',name:'A ∪ B',f:x=>A.includes(x)||B.includes(x)},
+   {caption:'A ∩ B：同時屬於 A 與 B',name:'A ∩ B',f:x=>A.includes(x)&&B.includes(x)},
+   {caption:'A − B：屬於 A 但不屬於 B',name:'A − B',f:x=>A.includes(x)&&!B.includes(x)},
+   {caption:'A′（補集）：全集合 U 中不在 A 的元素',name:'A′',f:x=>!A.includes(x)}
+  ].map(op=>({caption:op.caption,run:(canvas)=>{
+    const res=U.filter(op.f);
+    const kids=[
+      E('rect',{x:4,y:4,width:512,height:392,rx:14,style:'fill:none;stroke:var(--border);stroke-width:2'}),
+      T(30,24,'U','fill:var(--muted);font-size:14px'),
+      E('circle',{cx:200,cy:200,r:110,style:'fill:var(--blue);fill-opacity:.12;stroke:var(--blue);stroke-width:2'}),
+      E('circle',{cx:330,cy:200,r:110,style:'fill:var(--accent);fill-opacity:.12;stroke:var(--accent);stroke-width:2'}),
+      T(110,95,'A','fill:var(--blue);font-size:18px;font-weight:700'),
+      T(420,95,'B','fill:var(--accent);font-size:18px;font-weight:700')
+    ];
+    U.forEach(x=>{const [cx,cy]=pos[x],on=res.includes(x);
+      kids.push(E('circle',{cx:cx,cy:cy,r:on?15:11,style:`fill:${on?'var(--hi)':'var(--card2)'};stroke:var(--ink2);stroke-width:1.5`}));
+      kids.push(T(cx,cy,String(x),`fill:${on?'var(--ink)':'var(--muted)'};font-size:13px;font-weight:700`));});
+    canvas.append(ctx.svg(520,400,null,kids));
+    canvas.append(H('p',null,`${op.name} = {${res.join(', ')}}（${res.length} 個元素）`));
+  }}));
+  ctx.stepper(steps);
+ }},
+
+/* ======================= 2. 笛卡兒積 ======================= */
+{id:'cartesian-product', title:'笛卡兒積',
+ desc:[
+  'A × B 是所有「有序對」(a, b) 的集合，其中 a ∈ A、b ∈ B。有序對的順序有關：(a, b) 與 (b, a) 是不同的元素，除非 a = b。',
+  '由於每個 a 都可以和 B 的每個 b 配對，所以 |A × B| = |A| · |B|。這正是乘法原理在集合上的對應。推廣到 n 個集合時，A₁ × A₂ × … × Aₙ 的元素是 n 元組，元素個數為各集合大小的乘積。',
+  '來源投影片的 Cartesian Product 頁只有標題，此例為教科書內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'有序對',def:'兩個元素依順序排列的組合 (a, b)，(a, b) ≠ (b, a)。'},
+  {term:'笛卡兒積 A × B',def:'所有有序對 (a, b) 組成的集合，a ∈ A、b ∈ B。'},
+  {term:'n 元組',def:'n 個元素依序排列的組合，例如 (a, b, c)。'},
+  {term:'|A × B| = |A|·|B|',def:'笛卡兒積的元素個數等於兩集合大小的乘積。'}],
+ cases:[{title:'日常情境：早餐套餐',text:[
+   '早餐店有主食 A = {蛋餅, 饅頭, 吐司}，飲料 B = {豆漿, 紅茶}。每份套餐就是一個有序對 (主食, 飲料)，',
+   '共 3 × 2 = 6 種套餐。把所有套餐列成表格，就是 A × B 的圖形化表示。']}],
+ build(stage,ctx){
+  const A=[1,2,3],B=['a','b'];
+  const pairs=[];A.forEach(x=>B.forEach(y=>pairs.push([x,y])));
+  ctx.stepper(pairs.map((p,k)=>({caption:`第 ${k+1} 個有序對 (${p[0]}, ${p[1]})，已列出 ${k+1} / ${pairs.length}`,run:(canvas)=>{
+    const cell=64,ox=90,oy=60,kids=[];
+    B.forEach((y,j)=>kids.push(T(ox+j*cell+29,oy-16,`B: ${y}`,'fill:var(--muted);font-size:13px')));
+    A.forEach((x,i)=>kids.push(T(ox-28,oy+i*cell+26,`A: ${x}`,'fill:var(--muted);font-size:13px')));
+    A.forEach((x,i)=>B.forEach((y,j)=>{
+      const idx=i*B.length+j,done=idx<=k,cur=idx===k;
+      kids.push(E('rect',{x:ox+j*cell,y:oy+i*cell,width:cell-6,height:cell-6,rx:8,style:`fill:${cur?'var(--hi)':done?'var(--accent-soft)':'var(--card2)'};stroke:var(--border)`}));
+      kids.push(T(ox+j*cell+(cell-6)/2,oy+i*cell+(cell-6)/2,`(${x}, ${y})`,`fill:${done?'var(--ink)':'var(--muted)'};font-size:14px`));
+    }));
+    canvas.append(ctx.svg(320,260,null,kids));
+    canvas.append(H('p',null,`目前已列出 ${k+1} 個有序對；全部完成時 |A × B| = |A| · |B| = ${A.length} × ${B.length} = ${pairs.length}`));
+  }})));
+ }},
+
+/* ======================= 3. 加法與乘法原理 ======================= */
+{id:'mult-add-principle', title:'加法與乘法原理',
+ desc:[
+  '乘法原理（Multiplication Principle）：若一件事要分成 k 個依序的決策，第 i 個決策有 nᵢ 種選擇，且各決策互不影響，則總數為 n₁ × n₂ × … × nₖ。畫成決策樹時，每一條由根到葉的路徑就是一種結果。',
+  '加法原理（Addition Principle）：若一件事有若干種互斥的情況（不可能同時發生），各情況的做法數相加即為總數。關鍵在「互斥」：若兩種情況有重疊，直接相加會重複計算。',
+  '實務上常同時使用兩者：先用乘法算出每個情況的做法數，再用加法把各情況加總。'],
+ glossary:[
+  {term:'決策',def:'完成一件事的其中一步，每一步有若干選項。'},
+  {term:'決策樹',def:'把所有決策依序展開的樹狀圖，葉節點數即為總數。'},
+  {term:'乘法原理',def:'依序的獨立決策，總數為各步選項數的乘積。'},
+  {term:'加法原理',def:'互斥情況，總數為各情況做法數的和。'},
+  {term:'互斥',def:'兩件事不可能同時發生。'}],
+ cases:[{title:'日常情境：Mike 的週末行程',text:[
+   '若 Mike 和朋友出去玩：遊戲 2 種 × 地點 2 種 × 零食 3 種 = 12 種（乘法原理）。',
+   '若 Mike 留在家寫功課：科目 2 種 × 地點 2 種 = 4 種。兩種情況不會同時發生，所以總數為 12 + 4 = 16 種（加法原理）。']}],
+ build(stage,ctx){
+  ctx.stepper([
+   {caption:'第一個決策：遊戲，2 種選擇（卡牌 / PS5）',run:(c)=>c.append(ctx.svg(640,440,null,treeSVG(1)))},
+   {caption:'第二個決策：地點，每個遊戲接 2 種地點 → 2 × 2 = 4 條路徑',run:(c)=>c.append(ctx.svg(640,440,null,treeSVG(2)))},
+   {caption:'第三個決策：零食，3 種選擇 → 2 × 2 × 3 = 12 條路徑（乘法原理）',run:(c)=>c.append(ctx.svg(640,440,null,treeSVG(3)))},
+   {caption:'加法原理：朋友行程 12 種 + 功課行程 4 種 = 16 種（兩種情況互斥）',run:(c)=>{
+     const kids=[
+      E('rect',{x:30,y:40,width:220,height:120,rx:14,style:'fill:var(--card2);stroke:var(--blue);stroke-width:2'}),
+      T(140,70,'出去玩（朋友）','fill:var(--ink);font-size:15px;font-weight:700'),
+      T(140,110,'2 × 2 × 3 = 12','fill:var(--ink);font-size:16px'),
+      E('rect',{x:290,y:40,width:220,height:120,rx:14,style:'fill:var(--card2);stroke:var(--accent);stroke-width:2'}),
+      T(400,70,'寫功課','fill:var(--ink);font-size:15px;font-weight:700'),
+      T(400,110,'2 × 2 = 4','fill:var(--ink);font-size:16px'),
+      E('rect',{x:150,y:200,width:340,height:90,rx:14,style:'fill:var(--hi);stroke:var(--ink2)'}),
+      T(320,230,'總數 = 12 + 4 = 16','fill:var(--ink);font-size:18px;font-weight:700')
+     ];
+     c.append(ctx.svg(640,320,null,kids));
+   }}
+  ]);
+ }},
+
+/* ======================= 4. 包含排除原理 ======================= */
+{id:'inclusion-exclusion', title:'包含排除原理',
+ desc:[
+  '當兩個集合有重疊時，|A ∪ B| = |A| + |B| − |A ∩ B|。重疊部分在相加時被算了兩次，所以要扣掉一次。三個集合時為 |A ∪ B ∪ C| = |A| + |B| + |C| − |A∩B| − |A∩C| − |B∩C| + |A∩B∩C|：先加單一集合，再減兩兩交集，最後加回三者交集。',
+  '這個原理可以用來計算「至少屬於一個集合」的元素數，或反過來算「都不屬於」的數量：不屬於任何集合的個數 = 全體 − |A ∪ B ∪ …|。',
+  '來源投影片的 Inclusive and Exclusive Principle 頁為圖片，下面兩例為教科書的標準例題（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'包含排除原理',def:'用「加上單一、減去交集、再加回更高階交集」來計算聯集大小的方法。'},
+  {term:'|A ∪ B|',def:'A 或 B 中（至少屬於一個）的元素個數。'},
+  {term:'|A ∩ B|',def:'同時屬於 A 與 B 的元素個數，相加時需扣除。'},
+  {term:'補集計數',def:'都不屬於任何集合的數量 = 全體 − 聯集大小。'}],
+ cases:[{title:'日常情境：系上 55 位同學的主修',text:[
+   '55 位同學中，15 人主修 CS、17 人主修 IS，其中 5 人雙主修。有幾人兩者都不是？',
+   '|CS ∪ IS| = 15 + 17 − 5 = 27，所以都不是的人是 55 − 27 = 28 人。']}],
+ build(stage,ctx){
+  ctx.stepper([
+   {caption:'|A| = 15：CS 主修的人（只主修 CS 10 人 + 雙主修 5 人）',run:(c)=>c.append(ctx.svg(520,340,null,venn2({A:1,AB:1})))},
+   {caption:'|B| = 17：IS 主修的人（只主修 IS 12 人 + 雙主修 5 人）',run:(c)=>c.append(ctx.svg(520,340,null,venn2({B:1,AB:1})))},
+   {caption:'|A ∪ B| = 15 + 17 − 5 = 27：雙主修的 5 人被算了兩次，要扣掉一次',run:(c)=>c.append(ctx.svg(520,340,null,venn2({A:1,B:1,AB:1})))},
+   {caption:'都不是 CS 也不是 IS：全體 55 − 27 = 28 人',run:(c)=>c.append(ctx.svg(520,340,null,venn2({O:1})))}
+  ]);
+  stage.append(H('h4',{style:'margin:18px 0 4px'},'例 4-3-2：1 到 120 之中，是 2、3 或 5 的倍數的數有幾個？'));
+  const terms=[
+   {caption:'單一集合：|A|=60（2 的倍數）+ |B|=40（3 的倍數）+ |C|=24（5 的倍數）= 124',rows:['|A| + |B| + |C| = 60 + 40 + 24 = 124']},
+   {caption:'減去兩兩交集：|A∩B|=20（6 的倍數）、|A∩C|=12（10 的倍數）、|B∩C|=8（15 的倍數）→ 124 − 40 = 84',rows:['124 − (20 + 12 + 8) = 84']},
+   {caption:'加回三者交集：|A∩B∩C| = 4（30 的倍數）→ 84 + 4 = 88',rows:['84 + 4 = 88']},
+   {caption:'結論：1 到 120 之中共有 88 個數是 2、3 或 5 的倍數',rows:['120 − 88 = 32 個數與 2、3、5 都互質（非倍數）']}
+  ];
+  ctx.stepper(terms.map(t=>({caption:t.caption,run:(canvas)=>{
+    canvas.append(H('div',{style:'font-size:18px;font-weight:700;text-align:center;padding:24px 8px;color:var(--ink)'},t.rows[0]));
+  }})));
+ }},
+
+/* ======================= 5. 鴿籠原理 ======================= */
+{id:'pigeonhole', title:'鴿籠原理',
+ desc:[
+  '鴿籠原理（Pigeonhole Principle）：若把 n 個物件放進 k 個盒子，且 n > k，則至少有一個盒子裝了 2 個或以上的物件。證明：若每個盒子最多 1 個，總數最多是 k，與 n > k 矛盾。',
+  '推廣：若 n > k · m，則至少有一個盒子裝了 m + 1 個以上。例如 27 人中，姓氏首字母只有 26 種，所以一定有兩人的首字母相同。這是一個「存在性」的保證，它不告訴你是哪一個盒子。',
+  '來源投影片的 Pigeonhole Principle 頁為圖片與文字，此例的骰子與電腦應用為課本內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'鴿子（物件）',def:'要被放入盒子的物件。'},
+  {term:'鴿籠（盒子）',def:'用來裝物件的容器。'},
+  {term:'碰撞',def:'兩個物件落在同一個盒子裡；在雜湊表（hash table）中就是不同鍵值映射到同一位置。'},
+  {term:'鴿籠原理',def:'n > k 時，必存在一個盒子含至少兩個物件。'}],
+ cases:[
+  {title:'日常情境：宿舍信箱',text:['宿舍有 13 個信箱，若有 14 封信要放進去，一定有某個信箱放了至少 2 封信。']},
+  {title:'電腦應用：雜湊表',text:['雜湊表的大小決定了碰撞的機會：鍵值數量多於槽位時，必然有碰撞，程式需要以串列或探測法處理。','JavaScript 的物件與 Python 的 dict 都是以雜湊表實作。']}],
+ build(stage,ctx){
+  let k=6,n=7;
+  const out=H('div');
+  const kR=H('input',{type:'range',min:2,max:8,value:6,oninput:e=>{k=+e.target.value;n=Math.min(n,k+3);nR.max=String(k+3);nR.value=String(n);draw();}});
+  const nR=H('input',{type:'range',min:1,max:11,value:7,oninput:e=>{n=+e.target.value;draw();}});
+  function draw(){
+    out.innerHTML='';
+    const w=Math.min(64,470/k),x0=(520-k*w)/2,kids=[];
+    nR.max=String(k+3); if(n>k+3){n=k+3;} nR.value=String(n);
+    for(let j=0;j<k;j++){
+      let cnt=0;for(let i=0;i<n;i++)if(i%k===j)cnt++;
+      const x=x0+j*w;
+      kids.push(E('rect',{x:x+4,y:250,width:w-8,height:70,rx:8,style:`fill:${cnt>=2?'var(--hi)':'var(--card2)'};stroke:var(--border)`}));
+      kids.push(T(x+w/2,268,`盒${j+1}`,'fill:var(--muted);font-size:12px'));
+      for(let t=0;t<cnt;t++)kids.push(E('circle',{cx:x+w/2,cy:235-t*26,r:9,style:'fill:var(--accent)'}));
+      if(cnt)kids.push(T(x+w/2,305,String(cnt),'fill:var(--ink);font-size:14px;font-weight:700'));
+    }
+    out.append(ctx.svg(520,330,null,kids));
+    const maxc=Math.ceil(n/k);
+    out.append(H('p',null,n>k
+      ?`n = ${n} > k = ${k}：鴿子比鴿籠多，必有一格至少裝 ${maxc} 隻（紅色格，≥ 2 隻）。`
+      :`n = ${n} ≤ k = ${k}：每格最多 1 隻也有可能，沒有保證會碰撞。`));
+  }
+  stage.append(H('p',null,'鴿籠數 k（盒子）：',kR),H('p',null,'鴿子數 n：',nR),out);
+  draw();
+ }},
+
+/* ======================= 6. 排列 ======================= */
+{id:'permutations', title:'排列',
+ desc:[
+  '排列（permutation）是從 n 個相異物件中取出 r 個，依順序排成一列的方法。取第一個有 n 種選擇、第二個有 n − 1 種……第 r 個有 n − r + 1 種，依乘法原理：P(n, r) = n × (n−1) × … × (n−r+1) = n! / (n−r)!。',
+  '特例：P(n, n) = n!（全部取出並排列）；P(n, 1) = n（取一個）；P(n, 0) = 1（什麼都不取，只有「空排列」這一種，所以不是 0）。',
+  '若物件有重複，例如 MISSISSIPPI，直接用 P 會多算，需要除以各重複字母次數的階乘（見例題 4-4-5）。來源投影片的 Permutations 頁為圖片與文字，此處的互動為教科書內容。'],
+ glossary:[
+  {term:'排列 P(n, r)',def:'從 n 個相異物件中取 r 個並考慮順序的方法數。'},
+  {term:'階乘 n!',def:'n × (n−1) × … × 2 × 1，且 0! = 1。'},
+  {term:'空排列',def:'不取任何元素的排列，P(n, 0) = 1。'}],
+ cases:[{title:'日常情境：班會職位',text:['班上 8 位同學要依序擔任班長、副班長與康樂股長（職位不同，所以有順序）。',
+   '第一個職位 8 人可選，第二個 7 人，第三個 6 人：P(8, 3) = 8 × 7 × 6 = 336 種分配方式。']}],
+ table:{caption:'排列的特例',head:['記號','意義','值'],rows:[['P(n, 1)','取一個並排列','n'],['P(n, 0)','不取任何元素','1'],['P(n, n)','全部取出排列','n!']],hi:[]},
+ build(stage,ctx){
+  let n=4,r=2;
+  const box=H('div');
+  const nR=H('input',{type:'range',min:1,max:7,value:4,oninput:e=>{n=+e.target.value;draw();}});
+  const rR=H('input',{type:'range',min:0,max:7,value:2,oninput:e=>{r=+e.target.value;draw();}});
+  function draw(){
+    if(r>n)r=n;
+    rR.max=String(n);rR.value=String(r);
+    box.innerHTML='';
+    const slots=[];
+    for(let i=0;i<r;i++)slots.push(H('div',{style:'min-width:90px;padding:12px 8px;border:2px solid var(--border);border-radius:12px;background:var(--card2);text-align:center'},
+      H('div',{style:'font-size:12px;color:var(--muted)'},`第 ${i+1} 位`),
+      H('div',{style:'font-size:22px;font-weight:700;color:var(--ink)'},`${n-i} 種`)));
+    box.append(H('p',null,`從 ${n} 個相異物件中取 ${r} 個排成一列（每個位置的選擇數）：`),
+      H('div',{style:'display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:12px 0'},slots.length?slots:H('span',null,'r = 0：空排列，只有 1 種')));
+    const prod=r===0?'1':Array.from({length:r},(_,i)=>n-i).join(' × ');
+    box.append(H('p',null,`P(${n}, ${r}) = ${prod} = ${P(n,r)}`),
+      H('p',null,`驗算：${n}! / (${n}−${r})! = ${fact(n)} / ${fact(n-r)} = ${fact(n)/fact(n-r)}`));
+  }
+  stage.append(H('p',null,'n = ',nR),H('p',null,'r = ',rR),box);
+  draw();
+ }},
+
+/* ======================= 7. 組合 ======================= */
+{id:'combinations', title:'組合',
+ desc:[
+  '組合（combination）是從 n 個相異元素中取 r 個，不考慮順序。記為 C(n, r)。由於每一組 r 個元素都可以排成 r! 種不同的排列，因此 P(n, r) = C(n, r) · r!，即 C(n, r) = n! / (r! (n−r)!)。',
+  '對稱性：C(n, r) = C(n, n−r)，因為從 n 個中選出 r 個，等同於決定留下哪 n−r 個。',
+  '組合的數字在很多地方出現，例如委員會選人、撲克手牌與二項式係數（下一個概念）。來源投影片的 Combinations 頁與例 4-4-2、4-4-4 為文字，互動內容由教科書例題延伸。'],
+ glossary:[
+  {term:'組合 C(n, r)',def:'從 n 個相異元素中取 r 個，不考慮順序的方法數。'},
+  {term:'C(n, r) = P(n, r) / r!',def:'每組組合對應 r! 種排列，所以要除以 r!。'},
+  {term:'對稱性',def:'C(n, r) = C(n, n−r)。'}],
+ cases:[
+  {title:'日常情境：選社團幹部',text:['從 19 位新生與 34 位二年級生中組成 8 人委員會，要求正好 3 位新生、5 位二年級生。順序不重要，所以方法數是 C(19, 3) × C(34, 5)。']},
+  {title:'日常情境：撲克手牌',text:['從 52 張牌中發 5 張，手牌的順序不影響結果，方法數為 C(52, 5) = 2,598,960。']}],
+ build(stage,ctx){
+  const combos=COMBOS;
+  ctx.stepper(combos.map((cb,i)=>({caption:`組合 {${cb.join(', ')}}：同一組元素有 3! = 6 種排列，全部視為同一個組合`,run:(c)=>{
+      const ps=perms(cb);
+      c.append(H('div',{style:'font-size:20px;font-weight:700;text-align:center;margin:6px 0;color:var(--ink)'},`組合 ${i+1}：{${cb.join(', ')}}`));
+      c.append(H('div',{style:'display:flex;flex-wrap:wrap;gap:8px;justify-content:center'},
+        ps.map(p=>H('span',{style:'padding:6px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--ink)'},p.join('')))));
+      c.append(H('p',null,`已看到 ${i+1} 個組合 × 6 種排列 = ${(i+1)*6} 個排列（對應 P(4, 3) = 24 的一部分）`));
+  }})).concat([{caption:'總結：4 組 × 6 = 24 = P(4, 3)，所以 C(4, 3) = 24 / 3! = 4',run:(c)=>{
+    c.append(H('div',{style:'font-size:18px;font-weight:700;text-align:center;padding:24px 8px;color:var(--ink)'},'C(4, 3) = P(4, 3) / 3! = 24 / 6 = 4'));
+  }}]));
+
+  let n=5,r=2;
+  const out=H('div');
+  const nR=H('input',{type:'range',min:0,max:12,value:5,oninput:e=>{n=+e.target.value;if(r>n)r=n;rR.max=String(n);rR.value=String(r);draw();}});
+  const rR=H('input',{type:'range',min:0,max:12,value:2,oninput:e=>{r=+e.target.value;draw();}});
+  function draw(){
+    if(r>n)r=n; rR.max=String(n); rR.value=String(r);
+    out.innerHTML='';
+    out.append(H('p',null,`C(${n}, ${r}) = ${C(n,r)}　　對稱：C(${n}, ${n-r}) = ${C(n,n-r)}`),
+      H('p',null,`驗算：P(${n}, ${r}) / ${r}! = ${P(n,r)} / ${fact(r)} = ${P(n,r)/fact(r)}`));
+  }
+  stage.append(H('h4',{style:'margin:18px 0 4px'},'互動：調整 n 與 r'),H('p',null,'n = ',nR),H('p',null,'r = ',rR),out);
+  draw();
+ }},
+
+/* ======================= 8. 帕斯卡三角形與二項式定理 ======================= */
+{id:'pascal-binomial', title:'帕斯卡三角形與二項式定理',
+ desc:[
+  '帕斯卡三角形（Pascal\'s triangle）的每一列由上一列相鄰兩數相加而成，第 n 列（從第 0 列開始）的第 k 項（從第 0 項開始）就是組合數 C(n, k)。例如第 4 列是 1, 4, 6, 4, 1。',
+  '二項式定理：(a + b)ⁿ = Σₖ C(n, k) aⁿ⁻ᵏ bᵏ。令 a = b = 1，得 2ⁿ = Σₖ C(n, k)，也就是 n 個元素的子集合總數為 2ⁿ（每個元素選或不選）。',
+  '來源投影片的 Pascal\'s Triangle 與 Binomial Theorem 頁多為圖片，此處的三角形與展開式為教科書內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'帕斯卡三角形',def:'每一列由上一列相鄰兩數相加得到的三角形排列。'},
+  {term:'二項式係數 C(n, k)',def:'帕斯卡三角形第 n 列第 k 項的值。'},
+  {term:'二項式定理',def:'(a + b)ⁿ 展開成各項 C(n,k) aⁿ⁻ᵏ bᵏ 的和。'},
+  {term:'子集合數',def:'n 個元素的子集合數為 2ⁿ，等於 Σ C(n, k)。'}],
+ cases:[{title:'日常情境：選配菜',text:['餐廳有 4 種配菜，每種可以選或不選，總共有 2⁴ = 16 種組合（包括什麼都不選）。',
+   '若只選 2 種，就是 C(4, 2) = 6 種，對應帕斯卡三角形第 4 列的第 2 項。']}],
+ build(stage,ctx){
+  const rows=pascalRows(8);
+  const info=H('p',{style:'min-height:24px'});
+  function tri(hiRow,onCell){
+    const wrap=H('div',{style:'text-align:center'});
+    rows.forEach((row,r)=>{ if(r>hiRow) return;
+      wrap.append(H('div',{style:'display:flex;justify-content:center;gap:6px;margin:4px 0'},
+        row.map((v,k)=>H('span',{style:`min-width:42px;padding:6px 4px;border-radius:8px;border:1px solid var(--border);background:${r===hiRow?'var(--hi)':'var(--card2)'};color:var(--ink);cursor:pointer`,
+          onclick:()=>onCell&&onCell(r,k)},String(v))))); });
+    return wrap;
+  }
+  ctx.stepper(Array.from({length:8},(_,n)=>({caption:`第 ${n} 列：由上一列相鄰兩數相加，2ⁿ = ${2**n}（此列總和）`,run:(c)=>{
+    c.append(tri(n,(r,k)=>{info.textContent=`C(${r}, ${k}) = ${rows[r][k]}　（由上一列 C(${r-1}, ${k-1}) + C(${r-1}, ${k}) 相加而得，k = 0 或 r 時為 1）`;}));
+    c.append(info);
+  }})));
+
+  let n=3;
+  const exOut=H('p',{style:'font-size:16px;line-height:1.9;color:var(--ink)'});
+  const nR=H('input',{type:'range',min:0,max:8,value:3,oninput:e=>{n=+e.target.value;draw();}});
+  function draw(){
+    const row=rows[n];
+    const terms=row.map((c,k)=>{const a=n-k,b=k;
+      const coef=(c>1||(a===0&&b===0))?String(c):'';
+      return coef+(a?'a'+(a>1?'^'+a:''):'')+(b?'b'+(b>1?'^'+b:''):'');});
+    const sum=row.reduce((x,y)=>x+y,0);
+    exOut.textContent=`(a + b)^${n} = ${terms.join(' + ')}　　令 a = b = 1：2^${n} = ${sum}`;
+  }
+  stage.append(H('h4',{style:'margin:18px 0 4px'},'互動：二項式展開'),H('p',null,'n = ',nR),exOut);
+  draw();
+ }},
+
+/* ======================= 9. 機率基礎 ======================= */
+{id:'probability-basics', title:'機率基礎',
+ desc:[
+  '隨機試驗（random experiment）是可以重複進行、結果事前無法確定的實驗，例如擲骰子。樣本空間 S 是所有可能結果的集合；事件 E 是 S 的一個子集合。若每個結果等可能，則 P(E) = |E| / |S|（有利結果數除以所有結果數）。',
+  '機率的基本性質：0 ≤ P(E) ≤ 1，P(S) = 1；補事件 E′ 的機率為 P(E′) = 1 − P(E)。計算時常用「先算補事件」來簡化「至少一次」的問題。',
+  '來源投影片的 Random Experiment 與 Event and Probability 頁以文字為主，骰子與撲克牌例題為課本例題（4-6-1 至 4-6-4）的延伸互動。'],
+ glossary:[
+  {term:'隨機試驗',def:'可重複進行、結果不能事先確定的實驗或觀察。'},
+  {term:'樣本空間 S',def:'隨機試驗所有可能結果的集合。'},
+  {term:'事件',def:'樣本空間的一個子集合，代表我們關心的一組結果。'},
+  {term:'古典機率',def:'P(E) = |E| / |S|，適用於各結果等可能的情形。'},
+  {term:'補事件',def:'不發生 E 的事件 E′，P(E′) = 1 − P(E)。'}],
+ cases:[{title:'日常情境：抽獎活動',text:['骰子兩次的點數和為 6 的機率，就像抽獎中「符合某個條件」的機率：先列出所有可能結果（36 種），再數出符合條件的結果。']}],
+ table:{caption:'4-6-2：從一副標準 52 張撲克牌抽一張',head:['事件','計算','機率'],rows:[
+   ['抽到一張紅心','13 / 52','1/4'],
+   ['抽到鬼牌（標準 52 張沒有鬼牌，機率為 0；若含 2 張鬼牌則為 2 / 54）','0 / 52','0'],
+   ['抽到紅心 K','1 / 52','約 0.019']],hi:[]},
+ build(stage,ctx){
+  const box=H('div');
+  function render(ei){
+    box.innerHTML='';
+    const ev=DICE_EVENTS[ei],kids=[];let cnt=0;
+    for(let a=1;a<=6;a++)for(let b=1;b<=6;b++){
+      const on=ev.f(a,b); if(on)cnt++;
+      kids.push(E('rect',{x:40+(b-1)*60,y:20+(a-1)*60,width:54,height:54,rx:8,style:`fill:${on?'var(--hi)':'var(--card2)'};stroke:var(--border)`}));
+      kids.push(T(67+(b-1)*60,47+(a-1)*60,`${a},${b}`,'fill:var(--ink);font-size:13px'));
+      kids.push(T(67+(b-1)*60,64+(a-1)*60,`和 ${a+b}`,'fill:var(--muted);font-size:11px'));
+    }
+    box.append(ctx.svg(420,380,null,kids));
+    box.append(H('p',null,`事件 E：${ev.name}　→　有利結果 ${cnt} 種，樣本空間 |S| = 36，P(E) = ${cnt}/36 ≈ ${(cnt/36).toFixed(3)}`));
+  }
+  stage.append(H('p',null,'擲兩顆標準骰子：樣本空間 S 有 6 × 6 = 36 種結果。選擇事件：'),
+    H('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'},DICE_EVENTS.map((ev,i)=>ctx.btn(ev.name,()=>render(i)))),
+    box);
+  render(0);
+ }},
+
+/* ======================= 10. 條件機率與貝氏定理 ======================= */
+{id:'conditional-bayes', title:'條件機率與貝氏定理',
+ desc:[
+  '條件機率 P(A | B) 是在已知 B 已經發生的前提下，A 發生的機率。公式：P(A | B) = P(A ∩ B) / P(B)。直觀上，B 發生後，樣本空間縮小為 B，只需計算 B 之中同時屬於 A 的比例。',
+  '貝氏定理（Bayes\' Theorem）：P(A | B) = P(B | A) P(A) / P(B)，其中 P(B) = P(B | A) P(A) + P(B | A′) P(A′)（全機率公式）。它讓我們能把「檢測結果為陽性的人有多少是真正的患者」這類逆向問題算出來。',
+  '來源例題：100 位病人中 30 人有副作用 B、12 人有副作用 A、9 人兩者皆有，則在有 B 的 30 人中同時有 A 的機率為 9 / 30 = 30%。貝氏例題（快篩）的結果約為 19.1%，不是直覺上的 90%。來源投影片的 Conditional Probability 與 Bayes Theorem 頁多為圖片，互動為課本內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'條件機率',def:'已知事件 B 發生後，事件 A 發生的機率 P(A | B)。'},
+  {term:'貝氏定理',def:'由 P(B | A) 反推 P(A | B) 的公式。'},
+  {term:'全機率公式',def:'P(B) 可以分成 A 與 A′ 兩種情況分別計算後相加。'},
+  {term:'敏感度',def:'真正患者被檢測為陽性的比例，即 P(陽性 | 患者)。'},
+  {term:'特異度',def:'非患者被檢測為陰性的比例，即 P(陰性 | 非患者)。'}],
+ cases:[{title:'日常情境：快篩陽性',text:['假設某快篩對使用者的敏感度 90%、特異度 80%，而族群中有 5% 是使用者。隨機一人快篩陽性，他真的是使用者的機率是多少？',
+   '1000 人中：使用者 50 人，其中 45 人陽性；非使用者 950 人，其中 190 人誤判為陽性。陽性共 235 人，真正使用者佔 45 / 235 ≈ 19.1%。']}],
+ table:{caption:'快篩例題的符號對照',head:['符號','意義','值'],rows:[
+   ['P(使用者)','族群盛行率','0.05'],
+   ['P(陽性 | 使用者)','敏感度','0.90'],
+   ['P(陽性 | 非使用者)','1 − 特異度','0.20'],
+   ['P(使用者 | 陽性)','貝氏定理的結果','0.045 / 0.235 ≈ 0.191']],hi:[3]},
+ build(stage,ctx){
+  const COLS=50,ROWS=20,CS=10;
+  const cellOf=i=>{const isUser=i<POP.users;
+    const pos=isUser?i<POP.tpUsers:(i-POP.users)<POP.fpNon;
+    return {isUser,pos};};
+  const grid=(fn)=>{const kids=[];
+    for(let i=0;i<COLS*ROWS;i++){const x=(i%COLS)*CS,y=Math.floor(i/COLS)*CS;
+      kids.push(E('rect',{x:x+1,y:y+1,width:CS-2,height:CS-2,rx:2,style:`fill:${fn(i)};stroke:none`}));}
+    return ctx.svg(COLS*CS+4,ROWS*CS+4,null,kids);};
+  ctx.stepper([
+   {caption:'全體 1000 人（每個方塊代表一人，共 50 × 20 = 1000 人）',run:(c)=>c.append(grid(()=>'var(--card2)'))},
+   {caption:'使用者 50 人（盛行率 5%）標為藍色',run:(c)=>c.append(grid(i=>cellOf(i).isUser?'var(--blue)':'var(--card2)'))},
+   {caption:'快篩陽性：使用者 45 人（綠）+ 非使用者 190 人（紅，誤判）= 235 人',run:(c)=>c.append(grid(i=>{const o=cellOf(i);
+      if(o.pos&&o.isUser)return'var(--ok)';if(o.pos)return'var(--bad)';return o.isUser?'var(--blue)':'var(--card2)';}))},
+   {caption:'在「陽性」的 235 人中，真正是使用者的只有 45 人：P(使用者 | 陽性) = 45 / 235 ≈ 19.1%',run:(c)=>{
+      c.append(grid(i=>{const o=cellOf(i);return o.pos?(o.isUser?'var(--ok)':'var(--bad)'):'var(--card2)';}));
+      c.append(H('p',{style:'font-weight:700;color:var(--ink)'},'P(使用者 | 陽性) = P(陽性 | 使用者)·P(使用者) / P(陽性) = (0.9 × 0.05) / 0.235 ≈ 0.191'));}}
+  ]);
+ }}
+]);
+</script></body></html>

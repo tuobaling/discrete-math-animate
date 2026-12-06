@@ -1,0 +1,342 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 2 證明與數論 · 離散數學</title><link rel="stylesheet" href="lib/shell.css"></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+const E = Shell.el, SV = Shell.svg, SE = Shell.svgEl;
+const SUP = {'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};
+const sup = s => String(s).split('').map(ch => SUP[ch] || ch).join('');
+function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+function isPrime(n) { if (n < 2) return false; for (let d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; }
+function factorize(n) {
+  const f = []; let m = n;
+  for (let p = 2; p * p <= m; p++) { let e = 0; while (m % p === 0) { m /= p; e++; } if (e) f.push([p, e]); }
+  if (m > 1) f.push([m, 1]);
+  return f;
+}
+function fmtFactors(f) { return f.map(([p, e]) => e > 1 ? p + sup(e) : String(p)).join(' × '); }
+function smallestPF(m) { for (let p = 2; p * p <= m; p++) if (m % p === 0) return p; return m; }
+function phi(n) {
+  let r = n, m = n;
+  for (let p = 2; p * p <= m; p++) { if (m % p === 0) { while (m % p === 0) m /= p; r = r / p * (p - 1); } }
+  if (m > 1) r = r / m * (m - 1);
+  return r;
+}
+const para = (t, st) => E('p', st ? {style: st} : null, t);
+const numInput = (val, max) => E('input', {type: 'number', min: 1, max: max, value: val,
+  style: 'width:120px;padding:6px;font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:6px'});
+
+function tile(c, a, b, q, r, note) {
+  const k = Math.min(440 / a, 150 / b), W = a * k, H = b * k;
+  const kids = [SE('rect', {x: 10, y: 10, width: W, height: H, style: 'fill:var(--card2);stroke:var(--border)'})];
+  for (let i = 0; i < q; i++) kids.push(SE('rect', {x: 10 + i * b * k, y: 10, width: b * k, height: H, style: 'fill:var(--accent-soft);stroke:var(--accent)'}));
+  if (r > 0) kids.push(SE('rect', {x: 10 + q * b * k, y: 10, width: r * k, height: H, style: 'fill:var(--blue-soft);stroke:var(--blue)'}));
+  kids.push(SE('text', {x: 10 + W / 2, y: H + 34, 'text-anchor': 'middle', style: 'fill:var(--ink);font-size:14px'}, `寬 ${a}`));
+  kids.push(SE('text', {x: 2, y: 10 + H / 2, 'text-anchor': 'end', style: 'fill:var(--ink);font-size:14px'}, `${b}`));
+  c.append(SV(480, 200, {}, ...kids));
+  c.append(para(note));
+}
+
+Shell.mount({chapter: 'Chapter 2 · 證明與數論', num: '02', title: '證明與數論',
+  lead: '從反例、窮舉、直接證明、逆否與反證，到數學歸納法，再用歐幾里得演算法與質數、尤拉 φ 函數進入數論。',
+  chips: [{t: '9 個概念'}, {t: '進階', c: 'c2'}, {t: '證明技巧'}],
+  stats: [{k: '概念數', v: '9'}, {k: '證明技巧', v: '5'}, {k: '數論概念', v: '4'}],
+  indexHref: 'index.html', prevHref: '01-ch1-formal-logic.html', prevTitle: 'Chapter 1 形式邏輯',
+  nextHref: '03-ch3-recursion-algorithms.html', nextTitle: 'Chapter 3 遞迴與演算法分析'},
+[
+{id: 'counterexample', title: '反例（Find Counterexample）',
+ desc: [
+  '數學證明的目標，是說明假設必定邏輯地推出結論。若命題是「對所有元素都成立」的全稱命題，只要找到一個使假設成立、結論卻不成立的例子（反例），就足以推翻它。',
+  '來源以費馬最後定理說明：費馬在 1637 年寫下此猜想並宣稱有證明，但之後 357 年都沒有正確證明。20 世紀後半用電腦在 400 萬以內的質數範圍找反例，都沒找到；但「找不到反例」不等於命題正確。1995 年 Andrew Wiles 才給出證明。',
+  '互動例：「對所有正整數 n，n² − n + 41 都是質數」對 n = 1 到 40 都成立，但 n = 41 時值為 1681 = 41 × 41。一個反例就夠了。'],
+ glossary: [
+  {term: '全稱命題', def: '對某個範圍內的所有元素都成立的敘述，例如「對所有正整數 n…」。'},
+  {term: '反例', def: '符合條件、卻使結論不成立的具體例子；找到一個就能推翻全稱命題。'},
+  {term: '費馬最後定理', def: '費馬猜想：x^n + y^n = z^n 在 n ≥ 3 時沒有正整數解；1995 年由 Andrew Wiles 證明。'},
+  {term: '質數', def: '大於 1 且不是兩個較小自然數乘積的整數。'}],
+ cases: [{title: '日常情境：班表排班', text: ['班表規定「每位值班人員每週至少排一次早班」。主管想推翻這條規則。', '只要找出一位本週完全沒排到早班的人員，這一位就是反例，規則即不成立。不需要檢查全部人員。']}],
+ build(stage, ctx) {
+  const f = n => n * n - n + 41;
+  const row = n => { const v = f(n), ok = isPrime(v);
+    return para(`n = ${n}：f(${n}) = ${v}，` + (ok ? '是質數 ✓' : `不是質數 ✗（${v} = ${fmtFactors(factorize(v))}）`)); };
+  ctx.stepper([
+   {caption: '命題：對所有正整數 n，n² − n + 41 都是質數。先從 n = 1 試起。', run(c) { c.append(row(1)); }},
+   {caption: '再試 n = 2、n = 3，結果也都是質數。', run(c) { c.append(row(2), row(3)); }},
+   {caption: '檢查 n = 1 到 40：每一個值都是質數。命題看起來成立……但這只是觀察，不是證明。', run(c) {
+     const g = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px'});
+     for (let n = 1; n <= 40; n++) g.append(E('span', {class: 'chip c2'}, `${n}→${f(n)}`));
+     c.append(g); }},
+   {caption: 'n = 41：f(41) = 1681 = 41 × 41，不是質數。找到反例，命題為假。', run(c) { c.append(row(41)); }}
+  ]);
+ }
+},
+{id: 'exhaustive-direct', title: '窮舉與直接證明（Exhaustive / Direct）',
+ desc: [
+  '窮舉證明（exhaustive proof）：把所有可能的情況逐一檢查。適用於範圍有限的命題；範圍一大，工作量就很快變得不可行。',
+  '直接證明（direct proof）：從假設出發，利用定義與已知事實，一步步推導到結論。若 P 為真，經過合法推論得到 Q 為真，就證明了 P → Q。',
+  '下方例子：若 n 為奇數，則 n² 為奇數。（來源投影片 10–11 為標題與圖片，此例為教科書內容。）'],
+ glossary: [
+  {term: '窮舉證明', def: '列出所有可能情況並逐一驗證，適合範圍有限的命題。'},
+  {term: '直接證明', def: '由假設出發，經由定義與已知事實直接推到結論。'},
+  {term: '奇數', def: '可寫成 2k + 1（k 為整數）的整數。'},
+  {term: '偶數', def: '可寫成 2k（k 為整數）的整數。'}],
+ cases: [{title: '日常情境：三人輪班表', text: ['某店有 6 個固定班次，要確認每個班次都有人排。', '窮舉法就是把 6 個班次逐一查過一遍；班次數量有限，因此檢查完整、可靠。']}],
+ build(stage, ctx) {
+  const cube = n => n ** 3 + n;
+  ctx.stepper([
+   {caption: '窮舉證明：命題「對 n ∈ {1,…,6}，n³ + n 為偶數」。逐一檢查所有情況。', run(c) {
+     const g = E('div', {style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:440px'});
+     for (let n = 1; n <= 6; n++) { const v = cube(n);
+       g.append(E('div', {class: 'chip ' + (v % 2 === 0 ? 'c2' : 'c3'), style: 'padding:10px;justify-content:center'}, `n=${n}：${v}　${v % 2 === 0 ? '偶 ✓' : '奇 ✗'}`)); }
+     c.append(g); }},
+   {caption: '窮舉完成：6 種情況全部為偶數，命題對這 6 個值成立。', run(c) { c.append(para('結論：六種情況皆為偶數 ✓')); }},
+   {caption: '直接證明：命題「若 n 為奇數，則 n² 為奇數」。從假設 n 為奇數出發。', run(c) { c.append(para('假設：n 為奇數，故存在整數 k 使得 n = 2k + 1。')); }},
+   {caption: '代入並展開：n² = (2k + 1)² = 4k² + 4k + 1。', run(c) { c.append(para('n² = (2k+1)² = 4k² + 4k + 1')); }},
+   {caption: '整理成 2m + 1 的形式，故 n² 為奇數，證畢。', run(c) { c.append(para('n² = 2(2k² + 2k) + 1 = 2m + 1，其中 m = 2k² + 2k 為整數。因此 n² 為奇數 ✓')); }}
+  ]);
+ }
+},
+{id: 'contraposition-contradiction', title: '逆否與反證（Contraposition / Contradiction）',
+ desc: [
+  '逆否證明（contraposition）：要證 P → Q，可改證它的逆否命題 ¬Q → ¬P。兩者邏輯等價（真值表相同），有些命題改證逆否會容易很多。',
+  '反證法（contradiction）：假設結論不成立，再由此推出矛盾，因此結論必定成立。經典例子是證明 √2 不是有理數。',
+  '下方真值表與例子：真值表為本章的核心工具；逆否與反證的例子為教科書內容。（來源投影片 12–13 為標題與圖片。）'],
+ glossary: [
+  {term: '逆否命題', def: '由 P → Q 得到的 ¬Q → ¬P，與原命題邏輯等價。'},
+  {term: '反證法', def: '假設結論為假，推出矛盾，從而證明結論為真。'},
+  {term: '有理數', def: '可寫成 a/b（a、b 為整數，b ≠ 0）的數。'},
+  {term: '互質', def: '最大公因數為 1，即 gcd(a, b) = 1。'}],
+ cases: [{title: '日常情境：宿舍門禁規定', text: ['規定：「若走廊有人在 11 點後走動，則門禁必定未上鎖。」', '要證這條規則，可以改證逆否：「門禁已上鎖 → 走廊沒有人走動」。兩者等價，逆否較容易直接檢查。']}],
+ build(stage, ctx) {
+  const imp = (a, b) => !a || b;
+  ctx.stepper([
+   {caption: '逆否命題與原命題的真值表完全相同：p → q 與 ¬q → ¬p 永遠同真同假。', run(c) {
+     const d = E('div'); c.append(d);
+     ctx.truthTable(d, {vars: ['p', 'q'], cols: [
+       {name: 'p → q', fn: v => imp(v[0], v[1])},
+       {name: '¬q → ¬p', fn: v => imp(!v[1], !v[0])}]}); }},
+   {caption: '逆否例：證明「若 n² 為偶數，則 n 為偶數」。改證逆否：若 n 為奇數，則 n² 為奇數。', run(c) { c.append(para('原命題：n² 為偶 ⟹ n 為偶。逆否命題：n 為奇 ⟹ n² 為奇。')); }},
+   {caption: '逆否命題成立（由上一個直接證明得到）：n = 2k+1 ⟹ n² = 2(2k² + 2k) + 1 為奇數。因此原命題成立。', run(c) { c.append(para('n 為奇 ⟹ n² 為奇 ✓，故 n² 為偶 ⟹ n 為偶 ✓')); }},
+   {caption: '反證法例：證明 √2 不是有理數。假設 √2 = a/b，其中 a、b 為互質整數（已約到最簡）。', run(c) { c.append(para('假設：√2 = a/b，且 gcd(a, b) = 1。')); }},
+   {caption: '兩邊平方得 a² = 2b²，故 a² 為偶數，所以 a 為偶數。設 a = 2c，代入得 b² = 2c²，故 b 也為偶數。', run(c) { c.append(para('a = 2c ⟹ 4c² = 2b² ⟹ b² = 2c² ⟹ b 為偶數')); }},
+   {caption: '矛盾：a、b 都是偶數，與「a、b 互質」矛盾。因此假設不成立，√2 不是有理數 ✓', run(c) { c.append(para('矛盾 ⟹ √2 不是有理數 ✓ 證畢。')); }}
+  ]);
+ }
+},
+{id: 'induction-dominoes', title: '數學歸納法（骨牌）（Induction）',
+ desc: [
+  '數學歸納法（第一原理）：要證明對所有正整數 n，P(n) 為真，只需兩步：(1) 基礎步驟：證明 P(1) 為真；(2) 歸納步驟：假設 P(k) 為真，證明 P(k+1) 為真。',
+  '骨牌比喻：第一塊骨牌會倒（基礎）；只要一塊倒下就會推倒下一塊（歸納）。兩件事都成立，所有骨牌就都會倒。',
+  '例：1 + 2 + … + n = n(n+1)/2。（來源 Example 2-2-1 至 2-2-3 為圖片，此例為教科書內容。）'],
+ glossary: [
+  {term: '數學歸納法', def: '證明「對所有 n 都成立」的方法：基礎步驟加上歸納步驟。'},
+  {term: '基礎步驟', def: '證明最小的情況 P(1) 為真。'},
+  {term: '歸納假設', def: '假設 P(k) 為真，作為推導 P(k+1) 的前提。'},
+  {term: '歸納步驟', def: '證明 P(k) → P(k+1)。'}],
+ cases: [{title: '日常情境：每天多吃一顆糖', text: ['第 1 天吃 1 顆糖，之後每天比前一天多吃 1 顆。', '第 n 天的累計顆數就是 1 + 2 + … + n，可以用歸納法證明它等於 n(n+1)/2。第 k 天成立 → 第 k+1 天也成立。']}],
+ table: {caption: '驗算（n = 1 到 5）', head: ['n', '1', '2', '3', '4', '5'], rows: [['1+…+n', '1', '3', '6', '10', '15'], ['n(n+1)/2', '1', '3', '6', '10', '15']]},
+ build(stage, ctx) {
+  const N = 6;
+  function draw(fallen, label) { return c => {
+    const kids = [];
+    for (let i = 0; i < N; i++) {
+      const x = 20 + i * 66, up = i < fallen;
+      kids.push(SE('rect', {x: x, y: 40, width: 22, height: 90, rx: 3,
+        transform: up ? `rotate(72 ${x + 22} 130)` : null,
+        style: up ? 'fill:var(--accent-soft);stroke:var(--accent)' : 'fill:var(--accent);stroke:var(--accent)'}));
+      kids.push(SE('text', {x: x + 11, y: 30, 'text-anchor': 'middle', style: 'fill:var(--muted);font-size:12px'}, `${i + 1}`));
+    }
+    c.append(SV(430, 170, {}, ...kids));
+    c.append(para(label));
+  }; }
+  ctx.stepper([
+   {caption: '基礎步驟：P(1)：1 = 1·2/2 = 1 ✓。第一塊骨牌倒下。', run: draw(1, 'P(1) 成立 ✓')},
+   {caption: '歸納假設：假設 P(k) 為真，即 1 + … + k = k(k+1)/2。前 k 塊骨牌已倒。', run: draw(3, '假設 P(k) 成立（示意：前 k 塊已倒）')},
+   {caption: '歸納步驟：1 + … + k + (k+1) = k(k+1)/2 + (k+1) = (k+1)(k+2)/2，故 P(k+1) 成立。', run: draw(4, 'P(k) → P(k+1) ✓')},
+   {caption: '骨牌一塊接一塊倒下，所有 P(n) 都成立：對所有正整數 n，1+2+…+n = n(n+1)/2 ✓', run: draw(N, '全部倒下 ✓ 對所有 n 成立')}
+  ]);
+ }
+},
+{id: 'strong-induction', title: '強歸納法（Strong Induction）',
+ desc: [
+  '強歸納法（第二原理）：要證 P(n) 對所有 n ≥ b 成立，假設 P(b), P(b+1), …, P(k) 全部為真，再證 P(k+1) 為真。',
+  '強與弱的差別在歸納假設的範圍：第一原理只假設 P(k)；第二原理可以使用所有較小的 P(i)。兩者證明能力等價，但當推導需要用到前面好幾個結果時，強歸納法更自然。',
+  '例：每個 n ≥ 2 都可以寫成質數的乘積。（來源 Example 2-2-4 為圖片，此例為教科書內容。）'],
+ glossary: [
+  {term: '強歸納法', def: '歸納假設為「P(b) 到 P(k) 全部成立」，用以證明 P(k+1)。'},
+  {term: '合數', def: '大於 1 且不是質數的整數，可分解為兩個較小正整數的乘積。'},
+  {term: '質因數分解', def: '把整數寫成質數乘積的形式。'}],
+ cases: [{title: '日常情境：分批處理大訂單', text: ['倉庫要把一張大訂單拆成小批：若訂單可以拆成兩筆更小的訂單，每筆小訂單都已處理過，就能組合出整張訂單的結果。', '強歸納法正是這種「用到前面所有已完成的小結果」的推理方式。']}],
+ build(stage, ctx) {
+  const decomp = n => { for (let d = 2; d * d <= n; d++) if (n % d === 0) return [d, n / d]; return null; };
+  const steps = [];
+  for (let k = 2; k <= 9; k++) {
+    const kk = k;
+    const cap = isPrime(k)
+      ? `P(${k})：${k} 是質數，直接成立（不需要前面的假設）。`
+      : `P(${k})：${k} = ${decomp(k)[0]} × ${decomp(k)[1]}，兩個因數都比 ${k} 小，由 P(${decomp(k)[0]}) 與 P(${decomp(k)[1]}) 成立，因此 P(${k}) 成立。`;
+    steps.push({caption: cap, run(c) {
+      const row = E('div', {style: 'display:flex;flex-wrap:wrap;gap:8px'});
+      for (let n = 2; n <= kk; n++) {
+        const prime = isPrime(n);
+        row.append(E('span', {class: 'chip ' + (n === kk ? 'c2' : 'c1'), style: n === kk ? 'font-weight:700;outline:2px solid var(--accent)' : ''},
+          `${n}${prime ? '（質數）' : '＝' + decomp(n)[0] + '×' + decomp(n)[1]}`));
+      }
+      c.append(row);
+    }});
+  }
+  ctx.stepper(steps);
+ }
+},
+{id: 'euclid-gcd', title: '歐幾里得演算法（GCD 與餘數）（Euclid）',
+ desc: [
+  '最大公因數 gcd(a, b) 是同時整除 a 與 b 的最大正整數。例：gcd(420, 66) = 6。',
+  '歐幾里得演算法（輾轉相除）：寫成 a = q·b + r 後，有 gcd(a, b) = gcd(b, r)。不斷重複，餘數逐步變小，直到餘數為 0，此時的除數就是 gcd。手算就是小學的短除法。',
+  '下方動畫以矩形來看餘數：用邊長為短邊的正方形去鋪矩形，剩下的細長矩形再重複。（來源投影片 21–24 多為圖片，動畫依投影片文字與教科書內容製作。）'],
+ glossary: [
+  {term: '最大公因數', def: '同時整除兩數的最大正整數，記為 gcd(a, b)。'},
+  {term: '餘數', def: 'a 除以 b 所得的剩餘值 r，滿足 a = q·b + r 且 0 ≤ r < b。'},
+  {term: '輾轉相除法', def: '不斷用除法取餘數，直到餘數為 0 的做法，即歐幾里得演算法。'}],
+ cases: [{title: '日常情境：地板磚鋪設', text: ['一塊 420 cm × 66 cm 的地板，要用邊長相同、不切割的正方形地磚鋪滿，地磚邊長最大為多少？', '答案就是 gcd(420, 66) = 6 cm。每一步的餘數就是剩下還沒鋪的長條寬度，與動畫的步驟完全對應。']}],
+ build(stage, ctx) {
+  const A = 420, B = 66;
+  const steps = [{caption: `求 gcd(${A}, ${B})：先以大數除以小數，取餘數。`, run(c) { tile(c, A, B, 0, 0, `矩形寬 ${A}、高 ${B}，尚未切割。`); }}];
+  let a = A, b = B;
+  while (b > 0) {
+    const q = Math.floor(a / b), r = a % b, aa = a, bb = b;
+    steps.push({caption: `${aa} = ${q} × ${bb} + ${r}，因此 gcd(${aa}, ${bb}) = gcd(${bb}, ${r})`,
+      run(c) { tile(c, aa, bb, q, r, `用 ${q} 個邊長 ${bb} 的正方形鋪滿，剩下寬 ${r} 的長條。`); }});
+    a = b; b = r;
+  }
+  const g = a;
+  steps.push({caption: `餘數為 0，演算法停止。最後的除數 ${g} 即為最大公因數：gcd(${A}, ${B}) = ${g}`,
+    run(c) { tile(c, g, g, 1, 0, `剛好由 1 個 ${g} × ${g} 正方形鋪滿，沒有剩餘。`); }});
+  ctx.stepper(steps);
+ }
+},
+{id: 'prime-check', title: '質數判斷（isPrime）（Prime Check）',
+ desc: [
+  '質數（prime）：大於 1 的自然數，且不是兩個較小自然數的乘積。不是質數的大於 1 整數稱為合數。',
+  '為什麼要關心質數？數論的核心主題之一，而且 RSA 等密碼學演算法依賴「把大整數分解成質因數很困難」。',
+  '判斷方法（來源 Part I）：用所有小於 n 的質數去除 n；若都除不盡，n 就是質數。例如 101 用 2 到 97 的質數去除都除不盡，所以是質數。Part II 的標題為縮短檢查範圍的改進；此處以 √n 為上界（教科書內容，來源投影片 32 為圖片）。'],
+ glossary: [
+  {term: '質數', def: '大於 1 且只能被 1 與自己整除的整數。'},
+  {term: '合數', def: '大於 1 且不是質數的整數。'},
+  {term: '試除法', def: '用候選因數逐一去除，檢查是否整除。'},
+  {term: '√n 上界', def: '若 n 為合數，必有一個因數 ≤ √n，因此只需檢查到 √n 即可。'}],
+ cases: [{title: '日常情境：抽獎券號碼', text: ['某抽獎活動規定「號碼為質數」的券才能抽特別獎。工作人員要快速判斷一個號碼是不是質數。', '輸入號碼後，程式會列出被檢查的質數：若其中一個整除號碼，它就是合數；全部除不盡才是質數。']}],
+ build(stage, ctx) {
+  const inp = numInput(101, 300);
+  const out = E('div', {style: 'margin-top:12px'});
+  function render() {
+    out.textContent = '';
+    const n = Math.floor(+inp.value);
+    if (!(n >= 1)) { out.append(para('請輸入大於等於 1 的整數。')); return; }
+    if (n === 1) { out.append(para('1 不是質數（質數需大於 1）。')); return; }
+    const lim = Math.sqrt(n);
+    const row = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px'});
+    let found = null, checked = 0;
+    for (let p = 2; p < n; p++) {
+      if (!isPrime(p)) continue;
+      if (p > lim) break;
+      checked++;
+      const div = n % p === 0;
+      row.append(E('span', {class: 'chip ' + (div ? 'c3' : 'c2')}, `${p}${div ? ' ✗ 整除' : ' ✓'}`));
+      if (div) { found = p; break; }
+    }
+    out.append(para(`檢查範圍：質數 p ≤ √${n} ≈ ${lim.toFixed(2)}（共檢查 ${checked} 個質數）。`), row);
+    out.append(para(found === null
+      ? `${n} 是質數 ✓（所有 p ≤ √n 的質數都除不盡）`
+      : `${n} 是合數 ✗（${found} 整除 ${n}，${n} = ${found} × ${n / found}）`, 'font-weight:700;margin-top:10px'));
+  }
+  inp.addEventListener('input', render);
+  stage.append(E('div', {style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px'},
+    E('label', null, '輸入整數 n：'), inp,
+    ctx.btn('101', () => { inp.value = 101; render(); }),
+    ctx.btn('91', () => { inp.value = 91; render(); }),
+    ctx.btn('97', () => { inp.value = 97; render(); }),
+    ctx.btn('289 (17²)', () => { inp.value = 289; render(); })), out);
+  render();
+ }
+},
+{id: 'fundamental-theorem', title: '算術基本定理（質因數分解）（Fundamental Theorem）',
+ desc: [
+  '算術基本定理：每個大於 1 的整數都可以唯一地寫成質數的乘積（不計順序）。',
+  '因此判斷 n 是否為質數，只要看它能否被小於 n 的質數整除（來源 Part I），而且只需檢查到 √n。這個定理也是「質因數分解」的理論基礎：分解結果唯一，所以可以拿來比較與運算。',
+  '互動：輸入任一整數，觀察它如何逐步除以最小質數，最後拆成質數乘積。例：360 = 2³ × 3² × 5。'],
+ glossary: [
+  {term: '算術基本定理', def: '每個大於 1 的整數都可唯一地表示為質數乘積（不計順序）。'},
+  {term: '質因數', def: '能整除該整數的質數。'},
+  {term: '質因數分解', def: '把整數寫成質數的乘積，例如 360 = 2³ × 3² × 5。'}],
+ cases: [{title: '日常情境：整箱糖果分盒', text: ['一箱 360 顆糖果，要平均分成若干盒，每盒數量都要是「不可再分的基本數」。', '把 360 拆成 2、3、5 的乘積，就能知道所有可能的分盒方式；因為分解唯一，每種分法都能被完整列出。']}],
+ build(stage, ctx) {
+  const inp = numInput(360, 10000);
+  const out = E('div', {style: 'margin-top:12px'});
+  function render() {
+    out.textContent = '';
+    const n = Math.floor(+inp.value);
+    if (!(n >= 2)) { out.append(para('請輸入大於等於 2 的整數。')); return; }
+    const steps = [];
+    let m = n;
+    while (m > 1) { const p = smallestPF(m); steps.push(`${m} ÷ ${p} = ${m / p}`); m /= p; }
+    const f = factorize(n);
+    const chips = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0'});
+    f.forEach(([p, e]) => { for (let i = 0; i < e; i++) chips.append(E('span', {class: 'chip c2'}, String(p))); });
+    out.append(
+      E('div', {style: 'font-size:1.15em;font-weight:700'}, `${n} = ${fmtFactors(f)}`),
+      chips,
+      E('ol', {style: 'margin:6px 0 0 18px'}, steps.map(s => E('li', null, s))),
+      para('分解唯一：不論從哪個質數開始除，最後的質數乘積（不計順序）都相同。'));
+  }
+  inp.addEventListener('input', render);
+  stage.append(E('div', {style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px'},
+    E('label', null, '輸入整數 n（≥ 2）：'), inp,
+    ctx.btn('360', () => { inp.value = 360; render(); }),
+    ctx.btn('420', () => { inp.value = 420; render(); }),
+    ctx.btn('1001', () => { inp.value = 1001; render(); })), out);
+  render();
+ }
+},
+{id: 'totient', title: '尤拉 φ 函數（Totient）',
+ desc: [
+  '尤拉 φ 函數 φ(n) 計算 1 到 n 之間，與 n 互質（最大公因數為 1）的正整數個數。來源例：φ(2) = 1、φ(3) = 2、φ(4) = 2、φ(5) = 4、φ(6) = 2。',
+  '若 n 的質因數為 p₁, p₂, …, p_k，則 φ(n) = n · (1 − 1/p₁) · … · (1 − 1/p_k)。這是由算術基本定理推得的公式。（來源公式頁與 Example 2-4-2 為圖片，此處公式與計算為教科書內容。）',
+  '例 2-4-1：φ(120) = 120 · (1/2) · (2/3) · (4/5) = 32。下方動畫會把 1 到 n 中互質的數點亮，數量與公式相符。'],
+ glossary: [
+  {term: '互質', def: '兩個整數的最大公因數為 1，例如 gcd(8, 15) = 1。'},
+  {term: '尤拉 φ 函數', def: 'φ(n)：1 到 n 之間與 n 互質的整數個數。'},
+  {term: '質因數', def: '整除 n 的質數；公式中用來計算 φ(n)。'}],
+ cases: [{title: '日常情境：時鐘式循環轉盤', text: ['一個有 n 格的循環轉盤，每次轉固定的 k 格。若 gcd(k, n) = 1，就能不重複地走遍所有格子。', '能讓轉盤走遍全部格子的步長 k 有幾個？答案正是 φ(n)，因為步長必須與 n 互質。']}],
+ table: {caption: 'φ(n) 對照（來源）', head: ['n', '2', '3', '4', '5', '6'], rows: [['φ(n)', '1', '2', '2', '4', '2']]},
+ build(stage, ctx) {
+  const inp = numInput(120, 300);
+  const out = E('div', {style: 'margin-top:12px'});
+  function render() {
+    out.textContent = '';
+    const n = Math.floor(+inp.value);
+    if (!(n >= 1)) { out.append(para('請輸入大於等於 1 的整數。')); return; }
+    const grid = E('div', {style: 'display:flex;flex-wrap:wrap;gap:5px'});
+    let count = 0;
+    for (let i = 1; i <= n; i++) {
+      const cop = gcd(i, n) === 1;
+      if (cop) count++;
+      grid.append(E('span', {class: 'chip', style: cop ? 'background:var(--accent);color:#fff' : 'opacity:.35'}, String(i)));
+    }
+    const f = factorize(n);
+    let v = n, formula = String(n);
+    f.forEach(([p]) => { v = v / p * (p - 1); formula += ` × (1 − 1/${p})`; });
+    out.append(
+      para(`互質的數（深色）共 ${count} 個：φ(${n}) = ${count}`, 'font-weight:700'),
+      grid,
+      para(`公式：φ(${n}) = ${formula} = ${v}　${v === count ? '✓ 與逐一計數相符' : '✗ 不相符'}`));
+  }
+  inp.addEventListener('input', render);
+  stage.append(E('div', {style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px'},
+    E('label', null, '輸入整數 n：'), inp,
+    ctx.btn('120', () => { inp.value = 120; render(); }),
+    ctx.btn('36', () => { inp.value = 36; render(); }),
+    ctx.btn('150', () => { inp.value = 150; render(); })), out);
+  render();
+ }
+}
+]);
+</script></body></html>

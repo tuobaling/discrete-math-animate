@@ -1,0 +1,376 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 9 無限集合 · 離散數學</title><link rel="stylesheet" href="lib/shell.css"></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+const E=Shell.el, SE=Shell.svgEl, SG=Shell.svg;
+function gcd(a,b){return b?gcd(b,a%b):a;}
+function TX(x,y,s,anchor){return SE('text',{x:x,y:y,'text-anchor':anchor||'middle',style:'fill:var(--ink);font-size:15px'},s);}
+function mkTable(head,rows,hi){
+  return E('table',{class:'tbl'},
+    E('thead',null,E('tr',null,head.map(h=>E('th',null,h)))),
+    E('tbody',null,rows.map((r,ri)=>E('tr',{class:(hi&&hi.includes(ri))?'hi':''},r.map(x=>E('td',null,x))))));
+}
+// 一一配對視圖：L、R 為標籤陣列，前 k 組以線連起來
+function matchView(L,R,k,dots){
+  const gap=50, n=Math.max(L.length,R.length), H=n*gap+40+(dots?20:0), kids=[];
+  for(let i=0;i<Math.min(k,L.length,R.length);i++)
+    kids.push(SE('line',{x1:138,y1:30+i*gap,x2:342,y2:30+i*gap,class:'hot'}));
+  L.forEach((s,i)=>{kids.push(SE('circle',{cx:120,cy:30+i*gap,r:18,class:i<k?'on1':'node'}));kids.push(TX(120,35+i*gap,String(s)));});
+  R.forEach((s,i)=>{kids.push(SE('circle',{cx:360,cy:30+i*gap,r:18,class:i<k?'on2':'node'}));kids.push(TX(360,35+i*gap,String(s)));});
+  if(dots){kids.push(TX(120,30+n*gap-6,'⋯'));kids.push(TX(360,30+n*gap-6,'⋯'));}
+  return SG(480,H,{},kids);
+}
+function paraCard(title,text){return E('div',{class:'case'},E('div',{class:'ct'},title),E('p',null,text));}
+
+Shell.mount({chapter:'Chapter 9 · 無限集合', num:'09', title:'無限集合（Infinite Sets）',
+  lead:'用「對應」而不是「數數」來比較集合大小：無限集合可以和自己的真子集一樣大，有些無限可數，有些不可數。',
+  chips:[{t:'12 個概念'},{t:'進階',c:'c2'},{t:'可數 vs 不可數',c:'c3'}],
+  stats:[{k:'概念數',v:'12'},{k:'核心工具',v:'雙射（一一對應）'}],
+  indexHref:'index.html',
+  prevHref:'08-ch8-boolean-logic-circuits.html', prevTitle:'Chapter 8 布林代數與邏輯電路',
+  nextHref:'10-additional-information.html', nextTitle:'補充資料：數列與 Σ 求和'},
+[
+{id:'function-review', title:'函數回顧（Function Review）',
+ desc:[
+  '函數 f: A → B 是一種對應規則，使得 A 中每個元素恰好對應到 B 中一個元素。A 稱為定義域（domain），B 稱為對應域（codomain），實際被對到的所有 B 元素組成的集合稱為值域（range）。',
+  '單射（one-to-one, injective）：不同的輸入一定得到不同的輸出，即 f(x)=f(y) 只能推出 x=y。滿射（onto, surjective）：對應域中每個元素至少被某個輸入對到，也就是值域等於對應域。同時是單射與滿射的函數稱為雙射（bijection），即一一對應。',
+  '本章之後所有「一樣大」的判斷，都建立在「能否找到雙射」上。有限集可以數數比較，無限集則只能靠對應關係來判斷。'],
+ glossary:[
+  {term:'函數 f: A → B',def:'對定義域 A 的每個元素，指定對應域 B 中唯一一個輸出。'},
+  {term:'定義域 / 對應域',def:'定義域是輸入的集合；對應域是輸出可能落在的集合。'},
+  {term:'值域',def:'所有實際被對到的輸出組成的集合，是對應域的子集。'},
+  {term:'單射（一對一）',def:'不同輸入必有不同輸出。'},
+  {term:'滿射（映成）',def:'對應域中每個元素都至少有一個輸入對到它。'},
+  {term:'雙射（一一對應）',def:'同時是單射與滿射，兩邊元素能完全配對、無一遺漏。'}],
+ cases:[
+  {title:'日常情境：班表排班', text:['每位員工對應一個班次，就是一個函數。若每個班次只排一人，是單射；若每個班次都有人值班，是滿射。','若人數與班次數相同，且每人一班、每班一人，就是雙射，排班表恰好一一對應。']}],
+ build(stage,ctx){
+  const cases=[
+   {name:'例 1：單射但不滿射（班次 d 沒人）', A:[1,2,3], B:['a','b','c','d'], f:[0,1,2]},
+   {name:'例 2：滿射但不單射（兩人同班）', A:[1,2,3,4], B:['a','b','c'], f:[0,0,1,2]},
+   {name:'例 3：雙射（一一對應）', A:[1,2,3,4], B:['a','b','c','d'], f:[1,3,0,2]},
+   {name:'例 4：既非單射也非滿射', A:[1,2,3,4], B:['a','b','c','d'], f:[0,0,1,1]}];
+  ctx.stepper(cases.map(c=>({caption:c.name, run(canvas){
+    const inj=new Set(c.f).size===c.f.length, sur=new Set(c.f).size===c.B.length;
+    const gap=56, H=Math.max(c.A.length,c.B.length)*gap+30, kids=[];
+    c.f.forEach((j,i)=>kids.push(SE('line',{x1:138,y1:30+i*gap,x2:342,y2:30+j*gap,class:'wire'})));
+    c.A.forEach((a,i)=>{kids.push(SE('circle',{cx:120,cy:30+i*gap,r:18,class:'node'}));kids.push(TX(120,35+i*gap,String(a)));});
+    c.B.forEach((b,j)=>{kids.push(SE('circle',{cx:360,cy:30+j*gap,r:18,class:'node'}));kids.push(TX(360,35+j*gap,b));});
+    canvas.append(SG(480,H,{},kids));
+    canvas.append(E('p',null,`單射：${inj?'是':'否'}　滿射：${sur?'是':'否'}　⇒ ${inj&&sur?'雙射':'不是雙射'}`));
+  }})));
+ }},
+
+{id:'equivalent-sets', title:'等勢集合（Equivalent Sets）',
+ desc:[
+  '若兩個集合 A、B 之間存在一個雙射，就說 A 與 B 等勢（equivalent），記作 A ~ B。對有限集而言，等勢就等於元素個數相同；這是把「一一配對」推廣到無限集合的起點。',
+  '例 9-1-1：所有奇數集合與所有偶數集合等勢。配對 x ↦ x+1 即可：1↔2、3↔4、5↔6……每個奇數恰好對到一個偶數，反之亦然。',
+  '同樣地，正偶數集合與自然數 N 等勢，配對為 n ↦ 2n。注意：正偶數集合是 N 的真子集，卻與 N 等勢——這正是無限集合有趣的地方（見下一個概念）。'],
+ glossary:[
+  {term:'等勢（A ~ B）',def:'存在從 A 到 B 的雙射。'},
+  {term:'一一對應',def:'元素能兩兩配對、無剩餘的對應關係，即雙射。'},
+  {term:'基數（cardinality）',def:'集合「大小」的度量；等勢的集合有相同基數。'},
+  {term:'有限集',def:'元素個數為某個自然數的集合。'}],
+ cases:[
+  {title:'日常情境：電影院座位', text:['每張票對應一個座位，若每張票都有座位、每個座位都有一張票，票數與座位數就一一對應。','不需要真的數出總數，只要配對完成，就知道兩邊「一樣多」。']}],
+ build(stage,ctx){
+  ctx.stepper([
+   {caption:'集合 {x, y, z} 與 {1, 2, 3}：逐一配對（x↔1）', run(canvas){canvas.append(matchView(['x','y','z'],['1','2','3'],1));}},
+   {caption:'繼續配對：y↔2', run(canvas){canvas.append(matchView(['x','y','z'],['1','2','3'],2));}},
+   {caption:'最後配對：z↔3，沒有剩下任何元素 ⇒ 雙射 ⇒ 兩集合等勢', run(canvas){canvas.append(matchView(['x','y','z'],['1','2','3'],3));}}
+  ]);
+ }},
+
+{id:'infinite-proper-subset', title:'無限集合與真子集（Infinite Proper Subset）',
+ desc:[
+  '有限集合的基本事實是：若 A 是 B 的真子集，則 A 的元素比 B 少。但在無限集合中，這個直覺失效：N 的真子集「正偶數集合」與 N 等勢。',
+  '配對 f(n) = 2n 把每個自然數 n 對到偶數 2n；它是單射（不同 n 給不同 2n），也是滿射（每個正偶數 2m 都等於 f(m)）。所以 N ~ 正偶數，但正偶數 ⊊ N。',
+  '無限集合的定義因此是：「與自己的某個真子集等勢」的集合。另一個經典例子是整數 Z：可以設計 Z → N 的雙射（例如 0↦1、1↦2、−1↦3……），因此 Z 與 N 等勢。（此例為教科書內容；來源投影片 Example 9-1-2 至 9-1-4 為圖片。）'],
+ glossary:[
+  {term:'真子集',def:'A ⊆ B 且 A ≠ B；B 中有元素不在 A 中。'},
+  {term:'無限集合',def:'不是有限集的集合；可以與自己的真子集等勢。'},
+  {term:'Dedekind 有限性（概念）',def:'有限集不能與自己的真子集等勢；無限集則可以。'}],
+ cases:[
+  {title:'日常情境：無限旅館', text:['想像一間有無限多房間的旅館，房號為 1、2、3……全部住滿。若所有房客都搬到「房號 × 2」的房間，就會空出所有奇數房，但每位房客仍有一間房。','房客數並沒有減少，雖然「住在偶數房的人」是「全部房客」的真子集，兩者卻一樣多。']}],
+ build(stage,ctx){
+  const L=[1,2,3,4,5,6], R=[2,4,6,8,10,12];
+  ctx.stepper([
+   {caption:'N = {1, 2, 3, …} 與正偶數 E = {2, 4, 6, …}：E ⊊ N，但 1 沒有對應的偶數', run(canvas){canvas.append(matchView(L,R,0,true));}},
+   {caption:'配對 f(n) = 2n：1↦2、2↦4、3↦6', run(canvas){canvas.append(matchView(L,R,3,true));}},
+   {caption:'繼續：4↦8、5↦10、6↦12……每個自然數都有唯一的偶數對應', run(canvas){canvas.append(matchView(L,R,6,true));}},
+   {caption:'f 是雙射 ⇒ N ~ E，且 E 是 N 的真子集：無限集合與真子集可以等勢', run(canvas){canvas.append(matchView(L,R,6,true));}}
+  ]);
+ }},
+
+{id:'denumerable', title:'可數無限集（Denumerable）與可數集',
+ desc:[
+  '若集合 A 與自然數集合 N 等勢（A ~ N），稱 A 為可數無限集（denumerable）。等價地說，A 的元素可以排成一個無窮數列 a₁, a₂, a₃, …，每個元素恰好出現一次。',
+  '可數集（countable）指「有限集或可數無限集」。不可數集（uncountable）指無限、但不可數的集合，例如實數集 R 與區間 (0, 1)；這些會在後面的對角線法證明。',
+  '判斷時，只要能給出「依序列舉」的方式（或找到與 N 的雙射），就是可數；證明不可數通常要用反證法。（來源 Countability 投影片為 Venn 圖，已依其內容重繪。）'],
+ glossary:[
+  {term:'可數無限（denumerable）',def:'與自然數集合 N 等勢的無限集合。'},
+  {term:'可數集（countable）',def:'有限集，或可數無限集。'},
+  {term:'不可數集（uncountable）',def:'無法排成無窮數列的無限集合。'},
+  {term:'列舉（enumeration）',def:'把集合的元素排成 a₁, a₂, a₃ … 的一種方式。'}],
+ table:{caption:'集合分類對照表', head:['集合','例子','可數？','無限？'],
+  rows:[['有限集','{1, 2, 3}','可數','否'],['可數無限','N、Z、Q','可數','是'],['不可數','R、(0, 1)','不可數','是']], hi:[1]},
+ cases:[
+  {title:'日常情境：排隊叫號', text:['醫院的叫號機依序叫 1 號、2 號、3 號……即使永遠排下去，每位病患都會被叫到一次，這就是可數無限。','若有某些病患的號碼「無法排成 1、2、3 的順序」，就沒有辦法保證每個人都會被叫到，對應到不可數集合。']}],
+ build(stage,ctx){
+  function vennSVG(hl){
+    const kids=[
+     SE('ellipse',{cx:190,cy:130,rx:150,ry:100,style:'fill:none;stroke:var(--blue);stroke-width:3'}),
+     SE('ellipse',{cx:310,cy:130,rx:150,ry:100,style:'fill:none;stroke:var(--accent);stroke-width:3'}),
+     TX(150,22,'可數集 Countable',"middle"),TX(350,22,'無限集 Infinite'),
+     TX(100,135,'有限集'),TX(250,135,'可數無限'),TX(400,135,'不可數')];
+    const center={fin:[100,160],den:[250,160],unc:[400,160]}[hl];
+    kids.push(SE('circle',{cx:center[0],cy:center[1],r:42,style:'fill:var(--accent);opacity:.25'}));
+    return SG(500,260,{},kids);
+  }
+  ctx.stepper([
+   {caption:'有限集：只落在「可數」的圈內（例：{1, 2, 3}）', run(canvas){canvas.append(vennSVG('fin'));}},
+   {caption:'可數無限：兩圈重疊的部分（例：N、Z、Q）', run(canvas){canvas.append(vennSVG('den'));}},
+   {caption:'不可數：只在「無限」的圈內（例：R、(0, 1)）', run(canvas){canvas.append(vennSVG('unc'));}}
+  ]);
+ }},
+
+{id:'rational-countable', title:'有理數可數（Rational Numbers Are Countable）',
+ desc:[
+  '有理數集合 Q = { p/q | p, q ∈ Z, q ≠ 0 } 看似比 N 「密」得多，但它仍然是可數無限集。關鍵是能否把所有有理數排成一列而不遺漏。',
+  'Cantor 的斜線法：先只看正有理數 p/q（p, q ∈ N），把它們放在 p 為橫座標、q 為縱座標的表格中，依 p + q 的值由小到大，沿著斜線交替方向走訪。',
+  '表格中有些分數會重複出現（例如 2/2 = 1/1、2/4 = 1/2），遇到重複就略過，剩下的就是所有正有理數的列舉。正負有理數與 0 也能加入，因此 Q 可數。（此例為教科書內容；來源相關投影片為圖片。）'],
+ glossary:[
+  {term:'有理數 Q',def:'可以寫成 p/q（p、q 為整數，q ≠ 0）的數。'},
+  {term:'斜線法（Cantor zigzag）',def:'沿 p + q 相同的斜線走訪表格，以列舉有理數。'},
+  {term:'最簡分數',def:'分子分母互質的分數；重複的分數只保留最簡形式。'}],
+ cases:[
+  {title:'日常情境：網購商品編號', text:['商品用分數 p/q 編碼，倉庫依斜線順序給編號 1、2、3……。雖然商品種類看似無限，每件商品仍會拿到唯一的號碼。','遇到 2/2 與 1/1 這種「同一件商品」時，只給一個號碼，就像有理數遇到重複要略過。']}],
+ build(stage,ctx){
+  const N=5, diags=[2,3,4,5,6];
+  function order(s){
+    const ps=[];
+    if(s%2===0){for(let p=s-1;p>=1;p--) ps.push(p);} else {for(let p=1;p<=s-1;p++) ps.push(p);}
+    return ps.map(p=>[p,s-p]).filter(pq=>pq[0]<=N&&pq[1]<=N);
+  }
+  ctx.stepper(diags.map((s,k)=>({caption:`第 ${k+1} 條斜線：p + q = ${s}（${s%2===0?'由上往下':'由下往上'}走）`, run(canvas){
+    const seen=[];
+    diags.slice(0,k+1).forEach(d=>order(d).forEach(pq=>seen.push({p:pq[0],q:pq[1],cur:d===s})));
+    const cell=52, pad=40, W=pad*2+N*cell, H=pad*2+N*cell, kids=[];
+    for(let q=1;q<=N;q++) for(let p=1;p<=N;p++){
+      const x=pad+(p-1)*cell, y=pad+(N-q)*cell;
+      const hit=seen.find(c=>c.p===p&&c.q===q);
+      const fill=!hit?'var(--card2)':hit.cur?'var(--accent)':'var(--accent-soft)';
+      kids.push(SE('rect',{x:x+2,y:y+2,width:cell-4,height:cell-4,rx:6,style:'fill:'+fill+';stroke:var(--border)'}));
+      kids.push(TX(x+cell/2,y+cell/2+5,`${p}/${q}`));
+    }
+    canvas.append(SG(W,H,{},kids));
+    const list=seen.filter(c=>gcd(c.p,c.q)===1).map(c=>`${c.p}/${c.q}`);
+    const skip=seen.filter(c=>gcd(c.p,c.q)>1).map(c=>`${c.p}/${c.q}`);
+    canvas.append(E('p',null,'目前列出（最簡分數）：'+list.join('，')));
+    if(skip.length) canvas.append(E('p',null,'略過重複：'+skip.join('，')));
+  }})));
+ }},
+
+{id:'countable-union', title:'可數個可數集的聯集（Countable Union）',
+ desc:[
+  '定理：有限或可數無限多個「可數集」的聯集仍然可數。直觀上，把每個集合的元素排成一張表：第 i 列是集合 Aᵢ 的元素，然後用斜線法（與有理數相同）逐條走訪，就能把所有元素排成一列。',
+  '注意斜線法要處理重複元素：若某元素已經出現過，就略過。因此聯集的列舉可以不重複、也不遺漏。',
+  '延伸：來源「Some Other Theorems」投影片還提到不可判定問題（undecidable problem）：有些問題應該回答「是」或「否」，卻不存在能對所有輸入都正確回答的演算法。著名例子包括停機問題（判斷任意程式是否會停止）、λ-演算的範式判定，以及上下文無關文法是否能產生所有字串。（此段為來源文字；相關定理投影片為圖片。）'],
+ glossary:[
+  {term:'聯集',def:'所有集合的元素合併在一起組成的集合。'},
+  {term:'斜線走訪',def:'沿 i + j 相同的斜線列舉表格中的元素。'},
+  {term:'不可判定問題',def:'不存在能對所有輸入都給出正確「是／否」答案之演算法的問題。'},
+  {term:'停機問題（Halting problem）',def:'判斷任意程式在任意輸入下是否會停止的問題，已證明不可判定。'}],
+ cases:[
+  {title:'日常情境：連鎖店會員名單', text:['某連鎖店有 3 家分店，每家的會員名單都能依序編號（可數）。合併成全體會員名單時，仍可以依斜線順序編號，不會漏掉任何人。','若某家分店的會員數是「不可數」的，合併後也就無法依序編號——這正是可數與不可數的分界。']}],
+ build(stage,ctx){
+  const rows=3, cols=4;
+  function order(s){
+    const out=[];
+    for(let i=1;i<=s-1;i++){const j=s-i; if(i<=rows&&j<=cols) out.push([i,j]);}
+    return out;
+  }
+  const diags=[2,3,4,5,6,7];
+  ctx.stepper(diags.map((s,k)=>({caption:`第 ${k+1} 條斜線：i + j = ${s}（A₁、A₂、A₃ 的元素依斜線取出）`, run(canvas){
+    const seen=[];
+    diags.slice(0,k+1).forEach(d=>order(d).forEach(ij=>seen.push({i:ij[0],j:ij[1],cur:d===s})));
+    const cell=64, pad=40, W=pad*2+cols*cell, H=pad*2+rows*cell, kids=[];
+    for(let i=1;i<=rows;i++) for(let j=1;j<=cols;j++){
+      const x=pad+(j-1)*cell, y=pad+(i-1)*cell;
+      const hit=seen.find(c=>c.i===i&&c.j===j);
+      const fill=!hit?'var(--card2)':hit.cur?'var(--accent)':'var(--accent-soft)';
+      kids.push(SE('rect',{x:x+3,y:y+3,width:cell-6,height:cell-6,rx:6,style:'fill:'+fill+';stroke:var(--border)'}));
+      kids.push(TX(x+cell/2,y+cell/2+5,`a${i}${j}`));
+    }
+    canvas.append(SG(W,H,{},kids));
+    canvas.append(E('p',null,'目前列出：'+seen.map(c=>`a${c.i}${c.j}`).join('，')));
+  }})));
+ }},
+
+{id:'cantor-diagonal', title:'康托對角線法（Cantor Diagonal Argument）',
+ desc:[
+  '定理：區間 (0, 1) 是不可數的。反證法：假設 (0, 1) 可數，就能把所有實數排成列表 r₁, r₂, r₃, …；每個 rᵢ 寫成小數 0.dᵢ₁dᵢ₂dᵢ₃…。',
+  '對角線法：取 dᵢᵢ（第 i 列第 i 位），對每一位做一個改動，構造新實數 b，使得 b 的第 i 位不等於 dᵢᵢ（下例規則：若 dᵢᵢ = 5 則取 6，否則取 5）。於是 b 與每個 rᵢ 至少在第 i 位不同，b 不在列表中。',
+  '但 b 仍落在 (0, 1) 內，與「列表包含所有實數」矛盾。因此 (0, 1) 不可數，進而實數集 R 也不可數。下表為示範用的假設列表。'],
+ glossary:[
+  {term:'對角線法',def:'取列表中第 i 列第 i 位，構造與之不同的新元素的證明技巧。'},
+  {term:'反證法',def:'假設結論不成立，推出矛盾，從而證明結論成立。'},
+  {term:'不可數',def:'無法與 N 建立一一對應，因此無法排成無窮數列。'},
+  {term:'實數區間 (0, 1)',def:'所有大於 0、小於 1 的實數。'}],
+ cases:[
+  {title:'日常情境：問卷答案', text:['假設有一份問卷，每位受訪者的答案是一串 0 與 1。若把所有受訪者的答案排成列表，只要把「第 i 位受訪者的第 i 題」反過來，就得到一份不在列表中的答案。','這份新答案不可能是列表中任何一位受訪者的答案，因此「列出所有答案」是不可能的。']}],
+ build(stage,ctx){
+  const rows=[[1,4,1,5,9,2],[7,1,8,2,8,1],[5,0,0,0,0,0],[3,3,3,3,3,3],[9,8,7,6,5,4],[2,2,2,2,2,2]];
+  const head=['列','第1位','第2位','第3位','第4位','第5位','第6位'];
+  const lab=i=>`r${i+1} = 0.`;
+  function table(opts){
+    const trs=rows.map((r,i)=>E('tr',null,E('td',null,lab(i)),r.map((d,j)=>E('td',{class:(opts.diag&&i===j)?'hi':''},String(d)))));
+    if(opts.newRow){
+      const b=rows.map((r,i)=>r[i]===5?6:5);
+      trs.push(E('tr',{class:'hi'},E('td',null,'b = 0.'),b.map(d=>E('td',null,String(d)))));
+    }
+    return E('table',{class:'tbl'},E('thead',null,E('tr',null,head.map(h=>E('th',null,h)))),E('tbody',null,trs));
+  }
+  ctx.stepper([
+   {caption:'假設 (0, 1) 可數：把所有實數排成列表 r₁, r₂, r₃, …（以下只列出前 6 列）', run(canvas){canvas.append(table({}));}},
+   {caption:'取對角線：每列的第 i 位（黃色格）', run(canvas){canvas.append(table({diag:true}));}},
+   {caption:'構造 b：第 i 位取「不同於 dᵢᵢ」的數字（dᵢᵢ=5 → 6，否則 → 5）', run(canvas){canvas.append(table({diag:true,newRow:true}));}},
+   {caption:'b 與每個 rᵢ 在第 i 位不同 ⇒ b 不在列表中，但 b ∈ (0, 1) ⇒ 矛盾 ⇒ (0, 1) 不可數', run(canvas){canvas.append(table({diag:true,newRow:true}));}}
+  ]);
+ }},
+
+{id:'cantor-power-set', title:'康托定理：冪集更大（Cantor\'s Theorem）',
+ desc:[
+  '康托定理：對任意集合 A，不存在從 A 映成 P(A)（A 的冪集，即所有子集組成的集合）的函數，因此 |A| < |P(A)|。對有限集來說，|P(A)| = 2^|A| 本來就比 |A| 大；定理說明這對無限集合也成立。',
+  '證明同樣用對角線思想：假設 f: A → P(A) 是映成的，構造 B = { x ∈ A | x ∉ f(x) }。若 B = f(a)，則 a ∈ B 當且僅當 a ∉ f(a) = B，矛盾；所以 B 不在值域中，f 不是映成。',
+  '下面以 A = {1, 2, 3} 為例：P(A) 有 8 個子集，而任何對應 f 都會漏掉至少一個子集。（Example 9-4-1 來源為圖片，此例依教科書內容示範。）'],
+ glossary:[
+  {term:'冪集 P(A)',def:'A 的所有子集組成的集合。'},
+  {term:'Cantor 定理',def:'|A| < |P(A)|，對任何集合 A 都成立。'},
+  {term:'映成（滿射）',def:'值域等於對應域；Cantor 證明中說明 f 不可能映成 P(A)。'},
+  {term:'對角集合',def:'B = { x ∈ A | x ∉ f(x) }，構造的不在值域中的子集。'}],
+ cases:[
+  {title:'日常情境：小組組合', text:['一個班有 3 位同學，所有可能的「小組」（子集）共有 8 種，包括空組與全班。若想把每位同學都分配到「一個小組」，永遠會有小組沒有人對應。','這說明組合數的增長比人數快，無論人數是有限還是無限的。']}],
+ build(stage,ctx){
+  const A=[1,2,3];
+  const f={1:[2],2:[1,2],3:[]};
+  const show=s=>s.length?'{'+s.join(',')+'}':'∅';
+  ctx.stepper([
+   {caption:'A = {1, 2, 3}：冪集 P(A) 共有 2³ = 8 個子集', run(canvas){
+     const subs=['∅','{1}','{2}','{3}','{1,2}','{1,3}','{2,3}','{1,2,3}'];
+     canvas.append(E('p',null,'P(A) = { '+subs.join('， ')+' }'));
+     canvas.append(E('p',null,'元素個數 3 < 子集個數 8'));
+   }},
+   {caption:'假設有一個函數 f: A → P(A)，每個元素對應一個子集（例）', run(canvas){
+     canvas.append(mkTable(['x','f(x)'],A.map(x=>[String(x),show(f[x])])));
+   }},
+   {caption:'構造對角集合 B = { x ∈ A | x ∉ f(x) }', run(canvas){
+     const rows=A.map(x=>[String(x),show(f[x]),f[x].includes(x)?'是':'否',f[x].includes(x)?'不放入 B':'放入 B']);
+     canvas.append(mkTable(['x','f(x)','x ∈ f(x)？','是否放入 B'],rows,[0,2]));
+     canvas.append(E('p',null,'所以 B = {1, 3}'));
+   }},
+   {caption:'B = {1,3} 不等於任何 f(x)（f(1)={2}、f(2)={1,2}、f(3)=∅）⇒ f 不映成 ⇒ |A| < |P(A)|', run(canvas){
+     canvas.append(mkTable(['x','f(x)','= B？'],A.map(x=>[String(x),show(f[x]),'否'])));
+   }}
+  ]);
+ }},
+
+{id:'csb-theorem', title:'Cantor-Schröder-Bernstein 定理（CSB）',
+ desc:[
+  'CSB 定理：若存在單射 f: A → B 與單射 g: B → A，則 A ~ B（存在雙射）。它讓我們不必直接找雙射，只要分別找到兩個方向的單射即可，非常實用。',
+  '直觀的證明：從 A 中某元素出發，依 f、g 反覆往返形成鏈條；由於兩者都是單射，鏈條不會分岔，因此可以把各條鏈的對應分段拼接成一個雙射。',
+  '例 9-4-2：證明 (0, 1) ~ [0, 1]。單射 f(x) = x 把 (0, 1) 放進 [0, 1]；單射 g(x) = (x+1)/3 把 [0, 1] 放進 (0, 1)（值域為 [1/3, 2/3]）。由 CSB 即得等勢。下表是一個具體的雙射，用來示範鏈條拼接。（來源 Example 9-4-2 為文字題，雙射表為教科書內容。）'],
+ glossary:[
+  {term:'單射',def:'不同輸入必有不同輸出的函數。'},
+  {term:'CSB 定理',def:'兩方向都有單射 ⇒ 兩集合等勢（存在雙射）。'},
+  {term:'鏈條（chain）',def:'依 f、g 交替往返形成的元素序列，證明時用來拼接雙射。'}],
+ cases:[
+  {title:'日常情境：兩家工廠互相供應', text:['甲工廠能把每個零件一對一地轉給乙工廠，乙工廠也能把每個零件一對一地轉給甲工廠。','CSB 告訴我們：兩邊零件的「數量」一樣多，並能找到一個完美配對，不必真的數零件。']}],
+ build(stage,ctx){
+  const pairs=[['0','1/2'],['1','1/3'],['1/2','1/4'],['1/3','1/5'],['1/4','1/6'],['…','…'],['其他 x','x（不動）']];
+  ctx.stepper([
+   {caption:'定理：A → B 有單射、B → A 也有單射 ⇒ A ~ B', run(canvas){
+     canvas.append(E('p',null,'A = (0, 1)，B = [0, 1]：需要 A → B 與 B → A 兩個方向的單射。'));
+   }},
+   {caption:'方向一：f(x) = x 是 (0, 1) → [0, 1] 的單射', run(canvas){
+     canvas.append(E('p',null,'f 把每個 x 原樣送到 [0, 1]；不同的 x 給不同的值 ⇒ 單射。'));
+   }},
+   {caption:'方向二：g(x) = (x+1)/3 是 [0, 1] → (0, 1) 的單射', run(canvas){
+     canvas.append(E('p',null,'g(0) = 1/3，g(1) = 2/3，值域 [1/3, 2/3] ⊂ (0, 1)；g 是線性函數，所以單射。'));
+   }},
+   {caption:'CSB 保證存在雙射；以下是一個具體的 h: [0, 1] → (0, 1)', run(canvas){
+     canvas.append(mkTable(['x','h(x)'],pairs));
+   }}
+  ]);
+ }},
+
+{id:'axiom-of-choice', title:'選擇公理（Axiom of Choice）',
+ desc:[
+  '選擇公理（AC）：對任何一族非空集合，都存在一個選擇函數，能從每個集合中各選出一個元素。有限多個集合時，我們可以一個一個選，不需要任何公理；但對無限多個集合，選擇公理是必要的假設。',
+  '例 9-5-1：證明兩兩不交的可數無限集合族，其聯集仍然可數。做法是：為每個集合選出一組固定的列舉（需要選擇公理來同時為所有集合做選擇），再套用「可數個可數集的聯集可數」的定理。',
+  '選擇公理看似顯然，但它推出了一些反直覺的結果（例如 Banach-Tarski 悖論），因此數學家通常把它列為集合論的獨立公理，並明確標示是否使用了它。（來源 Theorem 投影片為圖片，此例依課文文字內容。）'],
+ glossary:[
+  {term:'選擇公理',def:'任一族非空集合都存在選擇函數。'},
+  {term:'選擇函數',def:'對每個集合指定其中一個元素的函數。'},
+  {term:'兩兩不交',def:'任兩個集合的交集都是空集。'},
+  {term:'非空集合',def:'至少有一個元素的集合。'}],
+ cases:[
+  {title:'日常情境：抽屜取襪子', text:['有 3 個抽屜，每個至少有一隻襪子，從每個抽屜各拿一隻很容易，直接照順序挑即可。','若有無限多個抽屜，而且沒有任何規則能決定挑哪一隻，就必須假設「選擇公理」：這樣的挑選仍然存在。']}],
+ build(stage,ctx){
+  const sets=[['a','b','c'],['1','2'],['x','y','z','w'],['p'],['α','β']];
+  const picks=[1,0,2,0,1];
+  function drawSets(chosenUpTo){
+    return E('div',null,sets.map((s,i)=>E('div',{style:'margin:6px 0'},
+      E('b',null,`A${i+1} = `),
+      s.map((x,j)=>E('span',{class:'chip',style:(i<chosenUpTo&&picks[i]===j)?'background:var(--accent);color:#fff':''},x)),
+      (i<chosenUpTo)?E('span',null,`　→ 選出 ${s[picks[i]]}`):null)));
+  }
+  const steps=[{caption:'一族非空集合 A₁ … A₅（每個都至少有一個元素）', run(canvas){canvas.append(drawSets(0));}}];
+  for(let k=1;k<=5;k++) steps.push({caption:`從 A${k} 選出一個元素`, run(canvas){canvas.append(drawSets(k));}});
+  steps.push({caption:'選擇函數 f 存在：每個集合都選到一個元素。有限個時逐一選即可；無限個時需要選擇公理', run(canvas){canvas.append(drawSets(5));}});
+  ctx.stepper(steps);
+ }},
+
+{id:'russell-paradox', title:'羅素悖論（Russell Paradox）',
+ desc:[
+  '定義集合 R = { x | x ∉ x }，即「所有不屬於自己的集合」組成的集合。問題是：R 屬於 R 嗎？',
+  '若 R ∈ R，依 R 的定義，R 必須滿足 R ∉ R，矛盾；若 R ∉ R，則 R 滿足「不屬於自己」的條件，故 R ∈ R，又矛盾。兩種情況都矛盾，因此 R 不能存在。',
+  '羅素悖論顯示「任意條件都能定義一個集合」這種樸素集合論會出現矛盾，促使數學家建立更嚴謹的公理化集合論（例如 Zermelo-Fraenkel 公理系統）。（來源 Russell Paradox 投影片為圖片，此處依課文內容說明。）'],
+ glossary:[
+  {term:'悖論',def:'由看似合理的前提推出矛盾的敘述。'},
+  {term:'自我指涉（self-reference）',def:'集合或陳述討論到它自己。'},
+  {term:'樸素集合論',def:'不加限制地用任意條件定義集合的理論；會產生羅素悖論。'}],
+ cases:[
+  {title:'日常情境：圖書館目錄', text:['假設一本目錄收錄「所有不列出自己的目錄」。這本目錄應不應該列出自己？','列出自己，就不符合收錄條件；不列出自己，又符合條件應該列入——與羅素悖論的結構完全相同。']}],
+ build(stage,ctx){
+  const card=(t,s)=>E('div',{class:'case'},E('div',{class:'ct'},t),E('p',null,s));
+  ctx.stepper([
+   {caption:'定義：R = { x | x ∉ x }', run(canvas){canvas.append(card('步驟 1','R 是「所有不屬於自己的集合」組成的集合。問：R ∈ R 嗎？'));}},
+   {caption:'假設 R ∈ R', run(canvas){canvas.append(card('步驟 2','若 R ∈ R，由 R 的定義，R 必須滿足 R ∉ R——與假設矛盾。'));}},
+   {caption:'假設 R ∉ R', run(canvas){canvas.append(card('步驟 3','若 R ∉ R，則 R 滿足「不屬於自己」的條件，所以 R ∈ R——又矛盾。'));}},
+   {caption:'結論：兩種假設都矛盾 ⇒ 不存在這樣的集合 R（樸素集合論的困難）', run(canvas){canvas.append(card('結論','無論 R 是否屬於自己，都會得到矛盾，因此「所有不屬於自己的集合」的集合不存在。'));}}
+  ]);
+ }},
+
+{id:'barber-paradox', title:'理髮師悖論（Barber Paradox）',
+ desc:[
+  '理髮師悖論的敘述是：村裡的理髮師「只替那些不自己刮鬍子的人刮鬍子」。問題是：理髮師自己刮鬍子嗎？',
+  '若他自己刮，依規則他只替「不自己刮」的人服務，所以他不能替自己刮，矛盾。若他不自己刮，依規則他必須替所有「不自己刮」的人刮，他正是這樣的人，所以他必須替自己刮，又矛盾。',
+  '理髮師對應到羅素悖論中的集合 R：理髮師服務的人是「不自己刮」的人，正如 R 包含的是「不屬於自己」的集合。這個悖論用生活語言呈現了自我指涉造成的矛盾。（來源 Barber Paradox 投影片之文字內容。）'],
+ glossary:[
+  {term:'理髮師悖論',def:'一則生活化的自我指涉悖論，與羅素悖論同構。'},
+  {term:'自我指涉',def:'描述或規則同時涉及自己。'},
+  {term:'矛盾（contradiction）',def:'同一命題與其否定同時成立。'}],
+ cases:[
+  {title:'日常情境：村裡的理髮師', text:['規則寫得很清楚：理髮師替所有「不自己刮鬍子」的人服務，而且只服務這些人。','問題是理髮師自己：他屬於哪一類？無論答案是「自己刮」或「不自己刮」，都會違反規則，因此這樣的理髮師不可能存在。']}],
+ build(stage,ctx){
+  const card=(t,s)=>E('div',{class:'case'},E('div',{class:'ct'},t),E('p',null,s));
+  ctx.stepper([
+   {caption:'設定：理髮師只替「不自己刮鬍子」的人刮鬍子。問：他自己刮嗎？', run(canvas){canvas.append(card('步驟 1','規則：只替不自己刮的人服務。理髮師屬於哪一類？'));}},
+   {caption:'假設他自己刮', run(canvas){canvas.append(card('步驟 2','他自己刮 ⇒ 他屬於「自己刮」的人 ⇒ 規則不替他服務 ⇒ 他不能自己刮——矛盾。'));}},
+   {caption:'假設他不自己刮', run(canvas){canvas.append(card('步驟 3','他不自己刮 ⇒ 規則要求替他服務 ⇒ 他必須替自己刮——矛盾。'));}},
+   {caption:'結論：無論哪種情況都矛盾 ⇒ 這樣的理髮師不存在（與羅素悖論同構）', run(canvas){canvas.append(card('結論','理髮師悖論與羅素悖論是同一個結構：集合 R ↔ 理髮師。'));}}
+  ]);
+ }}
+]);
+</script></body></html>

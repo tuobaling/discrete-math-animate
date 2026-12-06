@@ -1,0 +1,488 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 7 有向圖與最短路徑 · 離散數學</title><link rel="stylesheet" href="lib/shell.css">
+<style>.hl{background:var(--hi)!important;color:#1d1b18!important;font-weight:700}</style></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+var INF=Infinity;
+function fmtInf(v){ return v===INF?'∞':String(v); }
+function colors(ctx){
+  return {ink:ctx.cssVar('--ink'),card:ctx.cssVar('--card'),card2:ctx.cssVar('--card2'),muted:ctx.cssVar('--muted'),
+    acc:ctx.cssVar('--accent'),accSoft:ctx.cssVar('--accent-soft'),hi:ctx.cssVar('--hi'),blue:ctx.cssVar('--blue'),
+    blueSoft:ctx.cssVar('--blue-soft'),bad:ctx.cssVar('--bad')};
+}
+function cyStyle(c){
+  return [
+    {selector:'node',style:{'background-color':c.card,'border-width':2,'border-color':c.ink,'label':'data(label)','color':c.ink,
+      'text-valign':'center','text-halign':'center','font-size':13,'font-family':'monospace','width':46,'height':46,'text-wrap':'wrap'}},
+    {selector:'edge',style:{'width':2.5,'line-color':c.muted,'target-arrow-color':c.muted,'target-arrow-shape':'triangle',
+      'arrow-scale':1.1,'curve-style':'bezier','label':'data(w)','font-size':12,'color':c.ink,'text-background-color':c.card2,
+      'text-background-opacity':1,'text-background-padding':2}},
+    {selector:'edge.u',style:{'target-arrow-shape':'none'}},
+    {selector:'edge.bi',style:{'source-arrow-shape':'triangle','source-arrow-color':c.muted}},
+    {selector:'edge.ov',style:{'curve-style':'unbundled-bezier','control-point-distances':[-70],'control-point-weights':[0.5],
+      'line-style':'dashed','line-color':c.blue,'target-arrow-color':c.blue,'color':c.blue}},
+    {selector:'.on',style:{'background-color':c.accSoft,'border-color':c.acc}},
+    {selector:'.cur',style:{'background-color':c.hi,'border-color':c.hi,'color':'#1d1b18'}},
+    {selector:'.odd',style:{'background-color':c.bad,'border-color':c.bad,'color':'#ffffff'}},
+    {selector:'edge.done',style:{'line-color':c.acc,'target-arrow-color':c.acc,'width':3.5}},
+    {selector:'edge.hot',style:{'line-color':c.hi,'target-arrow-color':c.hi,'source-arrow-color':c.hi,'width':4.5}}
+  ];
+}
+// nodes:[{id,x,y,label?,cls?}] edges:[{s,t,w?,cls?,id?}] ; default edge id = s+t
+function makeCy(ctx,container,nodes,edges,c){
+  var els=[];
+  nodes.forEach(function(n){ els.push({group:'nodes',data:{id:n.id,label:n.label||n.id},position:{x:n.x,y:n.y},classes:n.cls||''}); });
+  edges.forEach(function(e){ els.push({group:'edges',data:{id:e.id||(e.s+e.t),source:e.s,target:e.t,w:(e.w==null?'':String(e.w))},classes:e.cls||''}); });
+  return ctx.cy(container,els,cyStyle(c),{name:'preset',fit:true,padding:36});
+}
+function eOf(g,u,v){ var e=g.getElementById(u+v); if(!e.length) e=g.getElementById(v+u); return e; }
+function wrap(ctx){ return ctx.el('div',{style:'width:100%;display:flex;flex-direction:column;align-items:center;gap:10px'}); }
+// matrix table: M rows, labels, opt{fmt,cls(v,i,j),hi:Set('i,j'),caption}
+function matEl(ctx,M,labels,opt){
+  opt=opt||{}; var hi=opt.hi||new Set(); var fmt=opt.fmt||String; var cls=opt.cls||function(){return '';};
+  var head=ctx.el('tr',null,ctx.el('th',null,opt.corner||''),labels.map(function(l){return ctx.el('th',null,l);}));
+  var body=M.map(function(r,i){
+    return ctx.el('tr',null,ctx.el('th',null,labels[i]),r.map(function(v,j){
+      return ctx.el('td',{class:cls(v,i,j)+(hi.has(i+','+j)?' hl':'')},fmt(v));
+    }));
+  });
+  var t=ctx.el('table',{class:'tbl',style:'width:auto;margin:6px auto'},ctx.el('thead',null,head),ctx.el('tbody',null,body));
+  if(opt.caption) return ctx.el('div',{style:'text-align:center'},ctx.el('div',{class:'pill'},opt.caption),t);
+  return t;
+}
+function simpleTable(ctx,head,rows){
+  return ctx.el('table',{class:'tbl',style:'width:auto;margin:6px auto'},
+    ctx.el('thead',null,ctx.el('tr',null,head.map(function(h){return ctx.el('th',null,h);}))),
+    ctx.el('tbody',null,rows.map(function(r){return ctx.el('tr',null,r.map(function(x){return ctx.el('td',null,x);}));})));
+}
+
+/* ---------- 1. digraph-reachability ---------- */
+var DG_NODES=[{id:'A',x:90,y:80},{id:'B',x:400,y:80},{id:'C',x:90,y:300},{id:'D',x:400,y:300}];
+var DG_EDGES=[{s:'A',t:'B'},{s:'A',t:'C'},{s:'B',t:'D',cls:'bi'},{s:'D',t:'C'}];
+var DG_ARCS=[['A','B'],['A','C'],['B','D'],['D','B'],['D','C']];
+function reachSet(s){
+  var seen=new Set(), q=[s];
+  while(q.length){ var u=q.shift(); DG_ARCS.forEach(function(a){ if(a[0]===u && !seen.has(a[1])){ seen.add(a[1]); q.push(a[1]); } }); }
+  return seen;
+}
+
+/* ---------- 2. boolean matrix ---------- */
+var BN=['A','B','C','D'];
+var BM=[[0,1,1,0],[0,0,0,1],[0,0,0,0],[0,1,1,0]];
+function bmul(X,Y){ return X.map(function(row,i){ return BN.map(function(_,j){ var v=0; for(var k=0;k<4;k++){ if(X[i][k]&&Y[k][j]) v=1; } return v; }); }); }
+function bor(X,Y){ return X.map(function(r,i){ return r.map(function(v,j){ return v|Y[i][j]; }); }); }
+var BM2=bmul(BM,BM), BM3=bmul(BM2,BM), BM4=bmul(BM3,BM);
+var BR=bor(bor(BM,BM2),bor(BM3,BM4));
+
+/* ---------- 3. Floyd-Warshall ---------- */
+var FN=['A','B','C','D'];
+var FLOYD_EDGES=[{s:'A',t:'B',w:3},{s:'A',t:'C',w:15},{s:'B',t:'D',w:4,cls:'bi'},{s:'D',t:'C',w:3}];
+function floydSnaps(){
+  var d0=[[0,3,15,INF],[INF,0,INF,4],[INF,INF,0,INF],[INF,4,3,0]];
+  var snaps=[{k:-1,d:d0,ch:[]}];
+  var d=d0.map(function(r){return r.slice();});
+  for(var k=0;k<4;k++){
+    var nd=d.map(function(r){return r.slice();}), ch=[];
+    for(var i=0;i<4;i++) for(var j=0;j<4;j++){
+      var via=d[i][k]+d[k][j];
+      if(via<d[i][j]){ ch.push({i:i,j:j,from:d[i][j],to:via,dik:d[i][k],dkj:d[k][j]}); nd[i][j]=via; }
+    }
+    d=nd; snaps.push({k:k,d:nd,ch:ch});
+  }
+  return snaps;
+}
+
+/* ---------- 4. Euler ---------- */
+var EU_EX={
+  k4:{name:'K4（4 點皆 3 度）',
+    nodes:[{id:'A',x:60,y:50},{id:'B',x:380,y:50},{id:'C',x:380,y:260},{id:'D',x:60,y:260}],
+    edges:[{s:'A',t:'B',cls:'u'},{s:'A',t:'C',cls:'u'},{s:'A',t:'D',cls:'u'},{s:'B',t:'C',cls:'u'},{s:'B',t:'D',cls:'u'},{s:'C',t:'D',cls:'u'}],
+    verdict:'4 個奇點 → 沒有 Euler 路徑。'},
+  w:{name:'W 形（全偶點）',
+    nodes:[{id:'A',x:32,y:36},{id:'B',x:250,y:37},{id:'C',x:467,y:41},{id:'D',x:141,y:224},{id:'E',x:359,y:226}],
+    edges:[{s:'A',t:'B',cls:'u'},{s:'B',t:'C',cls:'u'},{s:'A',t:'D',cls:'u'},{s:'B',t:'D',cls:'u'},{s:'B',t:'E',cls:'u'},{s:'C',t:'E',cls:'u'}],
+    verdict:'0 個奇點 → 有 Euler 迴路，起點可任選（例：B→C→E→B→D→A→B）。'},
+  five:{name:'5 點圖（A、E 為奇點）',
+    nodes:[{id:'A',x:27,y:151},{id:'B',x:238,y:239},{id:'C',x:317,y:287},{id:'D',x:359,y:196},{id:'E',x:398,y:68}],
+    edges:[{s:'A',t:'B',cls:'u'},{s:'B',t:'C',cls:'u'},{s:'C',t:'D',cls:'u'},{s:'B',t:'D',cls:'u'},{s:'B',t:'E',cls:'u'},{s:'E',t:'E',cls:'u loop'}],
+    verdict:'2 個奇點（A、E）→ 有 Euler 路徑，須從 A 走到 E（或反向）。'}
+};
+var WALK_N=['A','B','C','D','B','E','E'];
+var WALK_E=['AB','BC','CD','BD','BE','EE'];
+var WALK_CAP=[
+  '起點 A：A 是奇點（1 度），Euler 路徑從這裡出發。',
+  'A → B：用掉 A–B。',
+  'B → C：用掉 B–C。',
+  'C → D：用掉 C–D。',
+  'D → B：用掉 B–D（B 被進入再離開，進出成對）。',
+  'B → E：用掉 B–E。',
+  'E → E：用掉自迴圈。E 的度數 = 1 + 2 = 3（奇數），正好是終點。全部 6 條邊走完。'
+];
+
+/* ---------- 5. Hamilton ---------- */
+var HT_NODES=[{id:'A',x:60,y:128},{id:'B',x:310,y:81},{id:'C',x:473,y:181},{id:'D',x:207,y:217},{id:'E',x:86,y:315},{id:'F',x:360,y:337}];
+var HT_PAIRS=[['A','B'],['A','D'],['A','E'],['B','D'],['B','C'],['B','F'],['C','F'],['D','E'],['D','F'],['E','F']];
+var HB_NODES=[{id:'P',x:116,y:30},{id:'Q',x:55,y:144},{id:'R',x:227,y:130},{id:'S',x:367,y:43},{id:'T',x:433,y:153},{id:'U',x:354,y:259}];
+var HB_PAIRS=[['P','Q'],['P','R'],['Q','R'],['R','S'],['S','T'],['T','U'],['U','R']];
+function pairsToEdges(pairs){ return pairs.map(function(p){ return {s:p[0],t:p[1],cls:'u'}; }); }
+function adjacent(pairs,a,b){ return pairs.some(function(p){ return (p[0]===a&&p[1]===b)||(p[0]===b&&p[1]===a); }); }
+
+/* ---------- 6. Dijkstra ---------- */
+var DJ_NODES=[{id:'A',x:342,y:35},{id:'B',x:48,y:245},{id:'C',x:749,y:210},{id:'D',x:408,y:280},{id:'E',x:221,y:473},{id:'F',x:653,y:457}];
+var DJ_PAIRS=[['A','B',2],['A','C',2],['B','D',1],['B','E',4],['C','D',1],['C','F',2],['D','E',2],['D','F',3],['E','F',1]];
+var DJ_EDGES=DJ_PAIRS.map(function(p){ return {s:p[0],t:p[1],w:p[2],cls:'u'}; });
+function djSteps(){
+  var names=['A','B','C','D','E','F'], adjL={};
+  names.forEach(function(n){ adjL[n]=[]; });
+  DJ_PAIRS.forEach(function(p){ adjL[p[0]].push([p[1],p[2]]); adjL[p[1]].push([p[0],p[2]]); });
+  var dist={}; names.forEach(function(n){ dist[n]=INF; }); dist.A=0;
+  var vis=new Set(), steps=[{cur:null,dist:Object.assign({},dist),vis:new Set(),upd:[],considered:[],init:true}];
+  while(vis.size<names.length){
+    var u=null;
+    names.forEach(function(n){ if(!vis.has(n)&&dist[n]<INF&&(u===null||dist[n]<dist[u])) u=n; });
+    if(u===null) break;
+    vis.add(u);
+    var upd=[], considered=[];
+    adjL[u].forEach(function(e){
+      var v=e[0], w=e[1];
+      if(vis.has(v)) return;
+      considered.push(u+v);
+      if(dist[u]+w<dist[v]){ upd.push(v+'：'+fmtInf(dist[v])+' → '+(dist[u]+w)); dist[v]=dist[u]+w; }
+    });
+    steps.push({cur:u,dist:Object.assign({},dist),vis:new Set(vis),upd:upd,considered:considered});
+  }
+  return steps;
+}
+
+/* ---------- 7. traversal ---------- */
+var TG_NODES=[{id:'B',x:32,y:32},{id:'C',x:416,y:32},{id:'G',x:678,y:32},{id:'H',x:894,y:32},{id:'D',x:224,y:92},
+  {id:'A',x:62,y:256},{id:'E',x:224,y:256},{id:'I',x:390,y:256},{id:'K',x:752,y:256},{id:'L',x:968,y:256},
+  {id:'F',x:224,y:436},{id:'J',x:565,y:436},{id:'M',x:752,y:436}];
+var TG_PAIRS=[['B','D'],['D','C'],['D','E'],['D','I'],['G','H'],['G','I'],['H','I'],['H','L'],['A','E'],['A','F'],
+  ['E','I'],['E','F'],['I','F'],['I','K'],['I','J'],['I','M'],['K','L'],['K','M'],['J','M']];
+var TG_NB={};
+TG_NODES.forEach(function(n){ TG_NB[n.id]=[]; });
+TG_PAIRS.forEach(function(p){ TG_NB[p[0]].push(p[1]); TG_NB[p[1]].push(p[0]); });
+Object.keys(TG_NB).forEach(function(k){ TG_NB[k].sort(); });
+function dfsOrder(s){
+  var order=[], parent={}, seen=new Set();
+  (function go(u,p){ seen.add(u); order.push(u); if(p!==null) parent[u]=p;
+    TG_NB[u].forEach(function(v){ if(!seen.has(v)) go(v,u); }); })(s,null);
+  return {order:order,parent:parent};
+}
+function bfsOrder(s){
+  var order=[s], parent={}, seen=new Set([s]), q=[s];
+  while(q.length){ var u=q.shift(); TG_NB[u].forEach(function(v){ if(!seen.has(v)){ seen.add(v); parent[v]=u; order.push(v); q.push(v); } }); }
+  return {order:order,parent:parent};
+}
+
+/* ================== mount ================== */
+Shell.mount({chapter:'Chapter 7 · 有向圖與最短路徑',num:'07',title:'有向圖與最短路徑',
+  lead:'有向圖的可達性與布林矩陣、Floyd-Warshall 全點對最短路徑、Euler 與 Hamilton 路徑、Dijkstra，以及圖的 DFS／BFS 走訪。',
+  chips:[{t:'7 個概念'},{t:'圖論',c:'c2'},{t:'演算法',c:'c3'}],
+  stats:[{k:'概念數',v:'7'},{k:'對應章節',v:'7-1 ～ 7-4'}],
+  indexHref:'index.html',prevHref:'06-ch6-graphs-trees.html',prevTitle:'Chapter 6 圖與樹',
+  nextHref:'08-ch8-boolean-logic-circuits.html',nextTitle:'Chapter 8 布林代數與邏輯電路'},
+[
+{id:'digraph-reachability',title:'有向圖與可達性',
+ desc:[
+  '有向圖（digraph）的每條邊都有方向，記作 i→j，只能從 i 走到 j，不能反過來。若存在一串有向邊 i→…→j，就說 j 從 i 可達（reachable）。',
+  '投影片的例子有 4 個點 A、B、C、D，有向邊為 A→B、A→C、B→D、D→B、D→C。其中 B 與 D 之間是雙向箭頭，代表 B→D 與 D→B 同時存在。從 A 出發可到達 B、C、D；從 C 出發沒有任何出邊，所以什麼都到不了。',
+  '點選下方任一節點，程式會沿有向邊做廣度優先搜尋，把可達節點標成淡綠色，起點標成黃色，並把用得上的邊標成綠色。',
+  '來源投影片的圖為圖片，此處依圖重建：A 在左上、B 在右上、C 在左下、D 在右下。'],
+ glossary:[
+  {term:'有向圖',def:'每條邊都有方向的圖；邊記作 i→j，從 i 指向 j。'},
+  {term:'有向邊（arc）',def:'方向固定的邊。雙向邊等於 i→j 與 j→i 兩條有向邊。'},
+  {term:'可達（reachable）',def:'存在一條由起點沿有向邊走到終點的路徑，即可到達。'},
+  {term:'出邊 / 入邊',def:'從某點出發的邊叫出邊；指向某點的邊叫入邊。'}],
+ cases:[{title:'日常情境：外送路線',text:[
+   '外送員只能順著單行道開。把路口當成節點、單行道當成有向邊，「餐廳能不能送到某個路口」就是問可達性。',
+   '若餐廳 A 只能往 B 與 C 送，而 B 與 D 之間可以來回，那麼從 A 出發就能到 B、C、D；但若某路口 C 是死路，從 C 出發就哪裡都去不了。']}],
+ table:{caption:'各點可到達的節點（沿有向邊，至少一步）',head:['起點','可到達的節點'],rows:[['A','B、C、D'],['B','B、C、D'],['C','（無）'],['D','B、C、D']],hi:[]},
+ build:function(stage,ctx){
+  var c=colors(ctx);
+  var info=ctx.el('div',{class:'caption'},'點選節點，看它沿有向邊能到達哪些節點。');
+  var btns=ctx.el('div',{class:'controls'},DG_NODES.map(function(n){ return ctx.btn(n.id,function(){ pick(n.id); }); }));
+  stage.append(btns,info);
+  var g=makeCy(ctx,stage,DG_NODES,DG_EDGES,c);
+  g.on('tap','node',function(e){ pick(e.target.id()); });
+  function pick(s){
+    var R=reachSet(s);
+    g.elements().removeClass('on cur done');
+    g.getElementById(s).addClass('cur');
+    R.forEach(function(v){ g.getElementById(v).addClass('on'); });
+    g.edges().forEach(function(e){ var src=e.data('source'); if(src===s||R.has(src)) e.addClass('done'); });
+    ctx.caption(R.size?('從 '+s+' 出發可到達：'+Array.from(R).join('、')):('從 '+s+' 出發：沒有出邊，沒有可到達的節點。'));
+  }
+  pick('A');
+ }},
+
+{id:'boolean-adjacency-matrix',title:'布林鄰接矩陣與可達矩陣',
+ desc:[
+  '第 6 章的鄰接矩陣中，第 i 列第 j 欄的值表示 i 到 j 是否有邊。這裡把每個值當成布林值：0 = false（無邊），1 = true（有邊）。布林加法 + 等同於 ∨（或），布林乘法 × 等同於 ∧（且）。',
+  '布林矩陣相乘為 (M·N)[i][j] = ∨ₖ ( M[i][k] ∧ N[k][j] )。M² 的 (i,j) 為 1，代表存在一條長度恰為 2 的有向路徑 i→k→j。M³、M⁴ 同理，代表長度 3、4 的路徑。',
+  '把 M、M²、M³、M⁴ 用 ∨ 疊起來，得到可達矩陣 R，R[i][j] = 1 表示 i 能（經過若干步）到達 j。對本例 4 個點，取到 M⁴ 已涵蓋所有可達情形（含繞圈回到自己的路徑）。',
+  '來源投影片的矩陣為圖片，此處依圖重建 M：列 A 為 [0 1 1 0]，列 B 為 [0 0 0 1]，列 C 全為 0，列 D 為 [0 1 1 0]。M² 的計算過程在投影片中以矩陣乘法示範，結果與此處一致。'],
+ glossary:[
+  {term:'布林值',def:'只有 0（false）與 1（true）兩種值的資料。'},
+  {term:'鄰接矩陣',def:'以矩陣表示圖的邊：第 i 列第 j 欄為 1 表示 i→j 有邊。'},
+  {term:'布林加法 ∨ / 布林乘法 ∧',def:'0+0=0、0+1=1、1+1=1；0×0=0、0×1=0、1×1=1。'},
+  {term:'可達矩陣 R',def:'R = M ∨ M² ∨ M³ ∨ …，R[i][j] = 1 表示 i 能到 j。'}],
+ cases:[{title:'日常情境：社團幹部交接',text:[
+   '社團裡 A 把工作交給 B，B 交給 D，D 又交給 C。若把「交接」畫成有向邊，M 記錄的是「直接交接」；M² 記錄「交接兩次」能不能完成。',
+   '問「A 的工作最後能不能傳到 C」，就是查可達矩陣 R 的 (A, C) 項：把交接次數 1、2、3… 的結果用 ∨ 疊起來，只要有一次為 1 就能傳到。']}],
+ table:{caption:'布林運算規則（+ 為 ∨，× 為 ∧）',head:['運算','結果'],rows:[['0 + 0','0'],['0 + 1','1'],['1 + 1','1'],['0 × 0','0'],['0 × 1','0'],['1 × 1','1']],hi:[]},
+ build:function(stage,ctx){
+  var c=colors(ctx);
+  var cls=function(v){ return v?'t':'f'; };
+  ctx.stepper([
+   {caption:'M：鄰接矩陣。第 i 列第 j 欄為 1 表示 i→j 有邊。',run:function(canvas){
+     var w=wrap(ctx); canvas.append(w);
+     makeCy(ctx,w,DG_NODES,DG_EDGES,c);
+     w.append(matEl(ctx,BM,BN,{cls:cls,corner:'M'}));
+   }},
+   {caption:'M² 的 (A,D) 項 = ∨ₖ(M[A][k] ∧ M[k][D]) = (0∧0) ∨ (1∧1) ∨ (1∧0) ∨ (0∧0) = 1，即 A→B→D。',run:function(canvas){
+     var w=wrap(ctx); canvas.append(w);
+     var g=makeCy(ctx,w,DG_NODES,DG_EDGES,c);
+     g.getElementById('AB').addClass('done'); g.getElementById('BD').addClass('done');
+     g.getElementById('A').addClass('cur'); g.getElementById('D').addClass('on');
+     w.append(ctx.el('div',{style:'display:flex;gap:18px;flex-wrap:wrap;justify-content:center'},
+       matEl(ctx,BM,BN,{cls:cls,corner:'M',hi:new Set(['0,1','1,3']),caption:'M'}),
+       matEl(ctx,BM2,BN,{cls:cls,corner:'M²',hi:new Set(['0,3']),caption:'M²'})));
+   }},
+   {caption:'M² 的每一項：是否存在長度恰為 2 的有向路徑。例如 B→D→B 讓 M²[B][B] = 1。',run:function(canvas){
+     var w=wrap(ctx); canvas.append(w);
+     w.append(ctx.el('div',{style:'display:flex;gap:18px;flex-wrap:wrap;justify-content:center'},
+       matEl(ctx,BM,BN,{cls:cls,corner:'M',caption:'M（1 步）'}),
+       matEl(ctx,BM2,BN,{cls:cls,corner:'M²',caption:'M²（恰好 2 步）'})));
+   }},
+   {caption:'可達矩陣 R = M ∨ M² ∨ M³ ∨ M⁴。黃色格是「沒有直接邊、卻能到達」的新增項：A→D、B→B、B→C、D→D。',run:function(canvas){
+     var w=wrap(ctx); canvas.append(w);
+     makeCy(ctx,w,DG_NODES,DG_EDGES,c);
+     w.append(matEl(ctx,BR,BN,{cls:cls,corner:'R',caption:'R（至少 1 步可達）',hi:new Set(['0,3','1,1','1,2','3,3'])}));
+   }}
+  ]);
+ }},
+
+{id:'floyd-warshall',title:'Floyd-Warshall 全點對最短路徑',
+ desc:[
+  'Floyd-Warshall 演算法用來求加權有向圖中「所有點對」的最短距離。它由 Robert Floyd 於 1962 年發表（Bernard Roy 於 1959、Stephen Warshall 於 1962 也有相似的做法），因此以 Floyd 與 Warshall 命名。',
+  '做法：令 n 為點數，建立 n×n 矩陣 d。假設所有點對距離為 ∞；點到自己設為 0；有邊的地方填入邊長。接著用三層迴圈：for k、for i、for j，若 d[i][j] > d[i][k] + d[k][j]，就把 d[i][j] 改成較短的值。意思是檢查「從 i 到 j 經過 k 會不會更短」。三層迴圈的時間為 O(n³)。',
+  '本例（依投影片的圖與最終矩陣重建）：A→B = 3、A→C = 15、B↔D = 4、D→C = 3。依 k = A、B、C、D 依序更新後，最終矩陣為 [[0,3,10,7],[∞,0,7,4],[∞,∞,0,∞],[∞,4,3,0]]。例如 A→C 由 15 縮短為 10（A→B→D→C = 3+4+3）。虛線是每次新找到的捷徑。'],
+ glossary:[
+  {term:'全點對最短路徑',def:'同時求出任兩點 i、j 之間的最短距離。'},
+  {term:'中繼點 k',def:'演算法外層迴圈的變數；測試路徑 i→k→j 是否比目前的 d[i][j] 更短。'},
+  {term:'∞（無限大）',def:'兩點之間目前尚未找到路徑時的距離初值。'},
+  {term:'權重（weight）',def:'邊上的數字，代表距離、時間或成本。'}],
+ cases:[{title:'日常情境：捷運轉乘',text:[
+   '從 A 站到 C 站，可以直達（花 15 分鐘），也可以在 B、D 站換乘（A→B 3 分、B→D 4 分、D→C 3 分，合計 10 分）。',
+   'Floyd-Warshall 會依序把「經過 B」「經過 D」的組合檢查一遍，把 A→C 的最短時間從 15 分更新為 10 分；同時也算出所有其他站對的最短時間。']}],
+ table:{caption:'最終距離矩陣（與投影片 M 相同）',head:['','A','B','C','D'],rows:[['A','0','3','10','7'],['B','∞','0','7','4'],['C','∞','∞','0','∞'],['D','∞','4','3','0']],hi:[]},
+ build:function(stage,ctx){
+  var c=colors(ctx);
+  var snaps=floydSnaps();
+  var fmtv=fmtInf;
+  ctx.stepper(snaps.map(function(s){
+    var cap;
+    if(s.k<0) cap='初始矩陣 d⁰：對角線為 0，有邊處填邊長，其餘為 ∞。';
+    else if(s.ch.length===0) cap='k = '+FN[s.k]+'：沒有任何 i→'+FN[s.k]+'→j 比原本更短，矩陣不變。';
+    else cap='k = '+FN[s.k]+'：'+s.ch.map(function(x){
+      return FN[x.i]+'→'+FN[x.j]+'：'+fmtv(x.from)+' 改為 '+x.to+'（經 '+FN[s.k]+'：'+fmtv(x.dik)+'+'+fmtv(x.dkj)+'）';
+    }).join('；')+'。';
+    return {caption:cap,run:function(canvas){
+      var w=wrap(ctx); canvas.append(w);
+      var g=makeCy(ctx,w,DG_NODES,FLOYD_EDGES,c);
+      for(var i=0;i<4;i++) for(var j=0;j<4;j++){
+        if(i===j) continue;
+        var val=s.d[i][j], init=snaps[0].d[i][j];
+        if(val!==INF && val!==init){
+          g.add({group:'edges',data:{id:'ov'+FN[i]+FN[j],source:FN[i],target:FN[j],w:fmtv(val)},classes:'ov'});
+        }
+      }
+      if(s.k>=0){ g.getElementById(FN[s.k]).addClass('cur'); }
+      s.ch.forEach(function(x){ var e=g.getElementById('ov'+FN[x.i]+FN[x.j]); if(e.length) e.addClass('hot'); });
+      w.append(matEl(ctx,s.d,FN,{fmt:fmtv,corner:'d',hi:new Set(s.ch.map(function(x){return x.i+','+x.j;}))}));
+    }};
+  }));
+ }},
+
+{id:'euler-path',title:'Euler 路徑：一筆畫走完所有邊',
+ desc:[
+  'Euler 路徑（Euler trail）是在有限圖中，恰好走過每條邊一次的路徑（點可以重複經過）。若起點與終點相同，稱為 Euler 迴路。',
+  '判斷規則要先看度數（degree）：點連接的邊數，自迴圈（loop）算 2 次。奇點是度數為奇數的點。(1) 沒有奇點：有 Euler 路徑，起點與終點可任選。(2) 恰有 2 個奇點：有 Euler 路徑，必須從其中一個奇點出發、從另一個奇點結束。(3) 奇點超過 2 個：沒有 Euler 路徑。',
+  '道理很直接：路徑中間經過的點，每次進入後一定要離開，進出成對，所以只有起點與終點可能是奇數度。投影片三張圖：K4（4 個奇點）沒有 Euler 路徑；W 形圖全為偶點，有 Euler 迴路；5 點圖的 A、E 為奇點，有 Euler 路徑 A→B→C→D→B→E→E。',
+  '上方按鈕可切換三個例子並顯示度數。來源投影片的圖為圖片，此處依圖重建：K4 的原圖未標字母，此處命名 A–D；W 形與 5 點圖的字母為本站命名。'],
+ glossary:[
+  {term:'Euler 路徑',def:'恰好走過圖中每條邊一次的路徑。'},
+  {term:'Euler 迴路',def:'起點與終點相同的 Euler 路徑。'},
+  {term:'度數（degree）',def:'與該點相連的邊數；自迴圈算 2 次。'},
+  {term:'奇點 / 偶點',def:'度數為奇數 / 偶數的點。'}],
+ cases:[{title:'日常情境：清潔隊巡街',text:[
+   '清潔隊要把一個社區的每段街道各掃一次，又不想重複走同一段。把路口當點、街段當邊，這就是 Euler 路徑問題。',
+   '若所有路口的岔路數都是偶數，清潔車可從任一路口出發、最後回到原點；若只有兩個路口岔路數是奇數，就得從其中一個出發，從另一個結束。']}],
+ table:{caption:'5 點圖的度數（投影片 20–22 的例子）',head:['點','度數','判斷'],rows:[['A','1','奇點（起點）'],['B','4','偶點'],['C','2','偶點'],['D','2','偶點'],['E','3（自迴圈算 2）','奇點（終點）']],hi:[]},
+ build:function(stage,ctx){
+  var c=colors(ctx);
+  var info=ctx.el('div',{class:'caption'},'');
+  var holder=ctx.el('div');
+  var bar=ctx.el('div',{class:'controls'},Object.keys(EU_EX).map(function(k){ return ctx.btn(EU_EX[k].name,function(){ draw(k); }); }));
+  stage.append(bar,info,holder);
+  var g=null;
+  function draw(key){
+    var ex=EU_EX[key], deg={};
+    ex.nodes.forEach(function(n){ deg[n.id]=0; });
+    ex.edges.forEach(function(e){ deg[e.s]++; deg[e.t]++; });
+    var odd=ex.nodes.filter(function(n){ return deg[n.id]%2===1; }).map(function(n){ return n.id; });
+    if(g) g.destroy();
+    holder.innerHTML='';
+    var wrapper=wrap(ctx); holder.append(wrapper);
+    g=makeCy(ctx,wrapper,ex.nodes.map(function(n){ return {id:n.id,x:n.x,y:n.y,label:n.id+'（'+deg[n.id]+'）',cls:(deg[n.id]%2?'odd':'')}; }),ex.edges,c);
+    info.textContent='度數標在括號內；奇點數 '+odd.length+'（'+(odd.join('、')||'無')+'）。'+ex.verdict;
+  }
+  draw('five');
+  var seq=WALK_N, es=WALK_E;
+  function walkRun(i){
+    return function(canvas){
+      var w=wrap(ctx); canvas.append(w);
+      var g2=makeCy(ctx,w,EU_EX.five.nodes.map(function(n){ return {id:n.id,x:n.x,y:n.y,label:n.id,cls:(n.id==='A'||n.id==='E')?'odd':''}; }),EU_EX.five.edges,c);
+      for(var t=0;t<i;t++){ g2.getElementById(es[t]).addClass(t<i-1?'done':'hot'); }
+      for(var t2=0;t2<=i;t2++){ g2.getElementById(seq[t2]).addClass(t2===i?'cur':'on'); }
+    };
+  }
+  ctx.stepper(WALK_CAP.map(function(cap,i){ return {caption:cap,run:walkRun(i)}; }));
+ }},
+
+{id:'hamilton-cycle',title:'Hamilton 圈：每點恰走一次',
+ desc:[
+  'Hamilton 圈（Hamilton cycle）是經過圖中每個點恰好一次、最後回到起點的閉路徑。它與 Euler 路徑很像，但條件是「點」只能走一次，而不是「邊」只能走一次。',
+  '投影片上方的圖有 Hamilton 圈，例如 A→B→C→F→E→D→A；下方的圖沒有。下方圖的中央點 R 是割點：拿掉它之後，圖會分成 {P,Q} 與 {S,T,U} 兩塊，不可能不重複地一圈走完。',
+  '與 Euler 判斷不同，目前沒有已知的高效演算法能判斷任意圖是否有 Hamilton 圈；是否存在高效演算法，就是著名的 P vs NP 問題，會在演算法與資料結構課程學到。',
+  '互動：在上方圖依序點選節點建立路徑，只能走相鄰且未走過的點；走滿 6 點且最後一點與起點相鄰，即為 Hamilton 圈。來源投影片的圖為圖片，此處依圖重建，節點字母為本站命名。'],
+ glossary:[
+  {term:'Hamilton 圈',def:'經過每個點恰好一次、回到起點的閉路徑。'},
+  {term:'割點',def:'拿掉後會使圖分成多個不連通部分的點。（本站補充的說明）'},
+  {term:'P vs NP',def:'「能否高效判斷問題是否有解」的著名未解問題。'}],
+ cases:[{title:'日常情境：導遊排景點路線',text:[
+   '導遊要帶團走訪 6 個景點，每個景點恰好停一次，最後回到飯店。把景點當點、可直接步行的路當邊，就是在找 Hamilton 圈。',
+   '如果某個景點的進出只能經過同一個路口（像下方圖的 R），整團就不可能每個景點都只走一次又回到原點。']}],
+ build:function(stage,ctx){
+  var c=colors(ctx);
+  var path=[];
+  var btns=ctx.el('div',{class:'controls'},
+    ctx.btn('重設',function(){ path=[]; refresh(); st.textContent='已重設，請點選起點。'; }),
+    ctx.btn('示範解法 A→B→C→F→E→D→A',function(){ path=['A','B','C','F','E','D']; refresh(); check(); }));
+  var st=ctx.el('div',{class:'caption'},'請點選上方圖的任一節點作為起點。');
+  stage.append(btns,st);
+  stage.append(ctx.el('p',{class:'hint'},'上方：可互動的圖'));
+  var top=makeCy(ctx,stage,HT_NODES,pairsToEdges(HT_PAIRS),c);
+  top.on('tap','node',function(e){ clickNode(e.target.id()); });
+  function edgeBetween(a,b){ return top.edges().filter(function(e){ var s=e.data('source'),t=e.data('target'); return (s===a&&t===b)||(s===b&&t===a); }); }
+  function refresh(){
+    top.elements().removeClass('on cur done');
+    path.forEach(function(v,i){ top.getElementById(v).addClass(i===path.length-1?'cur':'on'); });
+    for(var i=0;i+1<path.length;i++) edgeBetween(path[i],path[i+1]).addClass('done');
+  }
+  function check(){
+    if(path.length===6){
+      if(adjacent(HT_PAIRS,path[5],path[0])) st.textContent='✓ 找到 Hamilton 圈：'+path.join(' → ')+' → '+path[0];
+      else st.textContent='走完 6 點，但最後一點 '+path[5]+' 與起點 '+path[0]+' 不相鄰，不是圈。請重設再試。';
+    } else st.textContent='目前路徑：'+path.join(' → ')+'（已走 '+path.length+' / 6 點）';
+  }
+  function clickNode(v){
+    if(path.length===0){ path=[v]; refresh(); st.textContent='起點 '+v+'。接著點相鄰的未走過節點。'; return; }
+    var last=path[path.length-1];
+    if(path.indexOf(v)>=0){ st.textContent=v+' 已走過；Hamilton 圈每點只能經過一次。'; return; }
+    if(path.length===6){ st.textContent='已走滿 6 點，請重設。'; return; }
+    if(!adjacent(HT_PAIRS,last,v)){ st.textContent=last+' 與 '+v+' 不相鄰，不能走。'; return; }
+    path.push(v); refresh(); check();
+  }
+  stage.append(ctx.el('p',{class:'hint'},'下方：沒有 Hamilton 圈的圖（R 是割點）'));
+  makeCy(ctx,stage,HB_NODES,pairsToEdges(HB_PAIRS),c);
+ }},
+
+{id:'dijkstra',title:'Dijkstra 單一來源最短路徑',
+ desc:[
+  'Dijkstra 演算法由電腦科學家 Edsger W. Dijkstra 於 1956 年構想，3 年後發表。應用非常廣，例如電力線或油管的最低成本路線、網路路由、步道最佳化等。',
+  '它與 Floyd-Warshall 不同：只能指定一個起點，一次求出該點到所有其他點的最短距離，計算量小得多；代價是無法一次拿到所有點對的最短路徑。',
+  '步驟：(1) 所有點標為 ∞；(2) 起點設為 0 並標示已拜訪；(3) 起點的鄰點標上邊長；(4) 在未拜訪的點中選出標記值最小者並標示已拜訪，檢查它的鄰點：若「該點的值 + 邊長」比鄰點的值小，就更新鄰點；(5) 重複 (4)，直到所有點都拜訪完。',
+  '本例（依投影片的圖重建）：起點 A。依序拜訪 A、B、C、D、F、E，得到 A 到各點的最短距離 B=2、C=2、D=3、F=4、E=5（E 經由 D：3+2）。注意：Dijkstra 的前提是邊長非負，投影片沒有特別說明，此處補充。'],
+ glossary:[
+  {term:'單一來源最短路徑',def:'固定一個起點，求它到所有其他點的最短距離。'},
+  {term:'標記（label）',def:'目前已知的最短距離估計值；起始為 ∞。'},
+  {term:'已拜訪（visited）',def:'距離已確定、不再更新的點。'},
+  {term:'權重（weight）',def:'邊上的數字，代表距離、時間或成本。'}],
+ cases:[{title:'日常情境：外送最快路線',text:[
+   '外送員從餐廳 A 出發，每條街的騎車時間就是邊權。Dijkstra 每次選出「目前已知最快」的路口，檢查它能不能讓鄰近路口更快到達。',
+   '全部路口都確定後，就得到從餐廳到每個地點的最短時間；這正是導航軟體的基本概念之一。']}],
+ table:{caption:'以 A 為起點的最短距離（投影片 31）',head:['節點','A 到該點的最短距離'],rows:[['A','0'],['B','2'],['C','2'],['D','3'],['E','5'],['F','4']],hi:[]},
+ build:function(stage,ctx){
+  var c=colors(ctx);
+  var steps=djSteps();
+  ctx.stepper(steps.map(function(s,idx){
+    var cap;
+    if(s.init) cap='初始化：A 的距離設為 0，其餘為 ∞，尚未拜訪任何點。';
+    else {
+      var upd=s.upd.length?('更新 '+s.upd.join('、')):'鄰點的距離都沒有變短';
+      cap='第 '+idx+' 步：拜訪 '+s.cur+'（距離 '+fmtInf(s.dist[s.cur])+'），'+upd+'。';
+      if(idx===steps.length-1) cap+=' 所有點都已拜訪，結束。';
+    }
+    return {caption:cap,run:function(canvas){
+      var w=wrap(ctx); canvas.append(w);
+      var nodes=DJ_NODES.map(function(n){
+        var lab=n.id+'\n'+fmtInf(s.dist[n.id]);
+        return {id:n.id,x:n.x,y:n.y,label:lab,cls:(s.cur===n.id?'cur':(s.vis.has(n.id)?'on':''))};
+      });
+      var g=makeCy(ctx,w,nodes,DJ_EDGES,c);
+      (s.considered||[]).forEach(function(p){ var e=eOf(g,p[0],p[1]); if(e.length) e.addClass('done'); });
+      if(!s.init){
+        var u=s.cur;
+        DJ_PAIRS.forEach(function(p){
+          if(p[0]===u||p[1]===u){ var v=p[0]===u?p[1]:p[0]; if(s.upd.some(function(t){return t.indexOf(v+'：')===0;})) eOf(g,p[0],p[1]).addClass('hot'); }
+        });
+      }
+      var rows=DJ_NODES.map(function(n){
+        return [n.id,fmtInf(s.dist[n.id]),s.cur===n.id?'目前拜訪':(s.vis.has(n.id)?'已拜訪':'未拜訪')];
+      });
+      w.append(simpleTable(ctx,['節點','目前距離','狀態'],rows));
+    }};
+  }));
+ }},
+
+{id:'graph-traversal',title:'圖的走訪：DFS 與 BFS',
+ desc:[
+  '樹的走訪（第 6 章）有深度優先與廣度優先兩種；同樣的想法可以套用到圖上。與樹不同的是，圖可能有環，所以必須記錄哪些點已拜訪，避免重複走。',
+  '深度優先（DFS）：盡量往深處走；遇到死路就回溯，回到上一個點，看能否從那裡再往深處。廣度優先（BFS）：先把目前點的所有未拜訪鄰點放進佇列，再依序處理佇列中的下一個點，直到全部走完。',
+  '本例（依投影片的圖重建，點 A–M）：從 A 出發，DFS 順序為 A, E, D, B, C, I, F, G, H, L, K, M, J；BFS 順序為 A, E, F, D, I, B, C, G, H, J, K, M, L。兩者都以字母順序處理鄰點，與投影片的結果一致。',
+  '下方兩個步進器分別示範 DFS 與 BFS；藍色線是走訪時發現新點所用的邊。來源投影片的圖為圖片，此處依圖重建。'],
+ glossary:[
+  {term:'深度優先搜尋（DFS）',def:'盡量深入一條路徑，走到死路再回溯。'},
+  {term:'廣度優先搜尋（BFS）',def:'一層一層向外擴展，先走完距離近的點。'},
+  {term:'佇列（queue）',def:'先進先出的資料結構，BFS 用來排隊待處理的點。'},
+  {term:'回溯（backtrack）',def:'走到無路可走時，退回上一個點繼續嘗試。'}],
+ cases:[{title:'日常情境：社群好友推薦',text:[
+   '想找「你可能認識的人」：從你出發，沿著朋友關係一層一層找。BFS 會先列出你的直接朋友，再列朋友的朋友，距離由近到遠。',
+   'DFS 則會順著一條友誼鏈一直往下追，直到沒有新人才回頭，適合用來檢查某兩人之間是否有關係鏈。']}],
+ table:{caption:'投影片的走訪結果（起點 A）',head:['方法','拜訪順序'],rows:[['DFS','A, E, D, B, C, I, F, G, H, L, K, M, J'],['BFS','A, E, F, D, I, B, C, G, H, J, K, M, L']],hi:[]},
+ build:function(stage,ctx){
+  var c=colors(ctx);
+  function steps(res,label){
+    return res.order.map(function(node,k){
+      var done=res.order.slice(0,k+1);
+      var from=res.parent[node];
+      return {caption:label+' 第 '+(k+1)+' 步：拜訪 '+node+(from?'（由 '+from+' 發現）':'（起點）')+'。已拜訪：'+done.join(', '),
+        run:function(canvas){
+          var w=wrap(ctx); canvas.append(w);
+          var g=makeCy(ctx,w,TG_NODES.map(function(n){ return {id:n.id,x:n.x,y:n.y,label:n.id,cls:(n.id===node?'cur':(done.indexOf(n.id)>=0?'on':''))}; }),
+            TG_PAIRS.map(function(p){ return {s:p[0],t:p[1],cls:'u'}; }),c);
+          for(var i=1;i<=k;i++){
+            var v=res.order[i], p=res.parent[v];
+            var e=eOf(g,p,v); e.addClass(i===k?'hot':'done');
+          }
+        }};
+    });
+  }
+  ctx.stepper(steps(dfsOrder('A'),'DFS'));
+  ctx.stepper(steps(bfsOrder('A'),'BFS'));
+ }}
+]);
+</script></body></html>

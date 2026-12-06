@@ -1,0 +1,570 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 5 關係、函數與矩陣 · 離散數學</title><link rel="stylesheet" href="lib/shell.css">
+<style>
+.mat{border-collapse:collapse;margin:6px 8px;font-family:"JetBrains Mono",monospace}
+.mat td{border-left:2px solid var(--ink2);border-right:2px solid var(--ink2);padding:6px 12px;text-align:center;min-width:34px;color:var(--ink)}
+.mat td.hl{background:var(--accent-soft);font-weight:700}
+.mat td.ok{background:var(--ok);color:var(--card);font-weight:700}
+.rowflex{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mono{font-family:"JetBrains Mono",monospace}
+</style></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+// ---------- shared helpers ----------
+const E=(t,a,...k)=>Shell.el(t,a,...k);
+const SV=(t,a,...k)=>Shell.svgEl(t,a,...k);
+function svgText(s,a){const t=SV('text',a||{});t.textContent=s;return t;}
+let UID=0;
+const pairsStr=set=>[...set].map(k=>'('+k+')').join(' ')||'無';
+const fact=n=>n<=1?1:n*fact(n-1);
+const Cnk=(n,k)=>(k<0||k>n)?0:fact(n)/(fact(k)*fact(n-k));
+const Pnk=(n,m)=>m>n?0:fact(n)/fact(n-m);
+const modpow=(b,e,m)=>{let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;b=b*b%m;e>>=1n;}return r;};
+function matMul(A,B){return A.map(row=>B[0].map((_,j)=>row.reduce((s,v,k)=>s+v*B[k][j],0)));}
+function warshall(pairs,n){
+  const M=Array.from({length:n+1},()=>Array(n+1).fill(false));
+  pairs.forEach(([a,b])=>M[a][b]=true);
+  for(let k=1;k<=n;k++)for(let i=1;i<=n;i++)for(let j=1;j<=n;j++)if(M[i][k]&&M[k][j])M[i][j]=true;
+  const out=new Set();
+  for(let i=1;i<=n;i++)for(let j=1;j<=n;j++)if(M[i][j])out.add(i+','+j);
+  return out;
+}
+function gridRel(N,base,added,hiKeys){
+  const cs=44,off=34,W=off+N*cs+10;
+  const s=Shell.svg(W,W,{});
+  for(let k=1;k<=N;k++){
+    s.append(svgText(String(k),{x:off+(k-1)*cs+cs/2,y:off-12,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'}));
+    s.append(svgText(String(k),{x:off-12,y:off+(k-1)*cs+cs/2+5,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'}));
+  }
+  for(let i=1;i<=N;i++)for(let j=1;j<=N;j++){
+    const key=i+','+j;
+    let fill='fill:var(--card2);stroke:var(--border)';
+    if(base.has(key))fill='fill:var(--accent)';
+    if(added.has(key))fill='fill:var(--ok)';
+    if(hiKeys&&hiKeys.has(key))fill='fill:var(--hi)';
+    s.append(SV('rect',{x:off+(j-1)*cs+2,y:off+(i-1)*cs+2,width:cs-4,height:cs-4,rx:6,style:fill}));
+  }
+  return s;
+}
+const cyStyle=[
+  {selector:'node',style:{'background-color':'#a16207','label':'data(label)','color':'#fff','text-valign':'center','text-halign':'center','font-size':11,'width':62,'height':34,'shape':'round-rectangle','text-wrap':'wrap'}},
+  {selector:'edge',style:{'width':2,'line-color':'#8a7a66','target-arrow-color':'#8a7a66','target-arrow-shape':'none','curve-style':'bezier'}},
+  {selector:'edge.dir',style:{'target-arrow-shape':'triangle'}},
+  {selector:'edge.trans',style:{'line-style':'dashed','line-color':'#b91c1c','target-arrow-color':'#b91c1c','target-arrow-shape':'triangle'}},
+  {selector:'edge.bad',style:{'line-style':'dashed','line-color':'#b91c1c','target-arrow-color':'#b91c1c','target-arrow-shape':'triangle'}},
+  {selector:'node.hi',style:{'background-color':'#1d4ed8','border-width':3,'border-color':'#fbbf24'}},
+  {selector:'node[state="active"]',style:{'background-color':'#2563eb'}},
+  {selector:'node[state="done"]',style:{'background-color':'#15803d'}}
+];
+
+// ---------- page ----------
+Shell.mount({chapter:'Chapter 5 · 關係與函數', num:'05', title:'關係、函數與矩陣',
+  lead:'關係描述元素之間的連結，函數是「每個輸入恰有一個輸出」的特例；本章也介紹閉包、偏序、拓樸排序、模運算、RSA 與矩陣乘法。',
+  chips:[{t:'10 個概念'},{t:'入門',c:'c2'},{t:'含 Cytoscape / D3',c:'c3'}],
+  stats:[{k:'概念數',v:'10'},{k:'圖論圖形',v:'2'}],
+  indexHref:'index.html',
+  prevHref:'04-ch4-sets-counting-probability.html', prevTitle:'Chapter 4 集合、計數與機率',
+  nextHref:'06-ch6-graphs-trees.html', nextTitle:'Chapter 6 圖與樹'
+},
+[
+// 1 -----------------------------------------------------------------
+{id:'relation-properties', title:'二元關係與四種性質',
+ desc:[
+  '二元關係 R 是 S × T 的子集：若 (a,b) ∈ R，就說 a 與 b 有關係。當 S = T 時，稱 R 是 S 上的二元關係。二元關係可用有序對列表、0/1 矩陣或有向圖表示。',
+  '四種常見性質：反身性（每個元素都與自己有關）、對稱性（a 與 b 有關則 b 與 a 有關）、反對稱性（若 a 與 b 互相有關則 a = b）、遞移性（a→b 且 b→c 則 a→c）。注意反對稱不是「非對稱」：= 同時是對稱且反對稱的。',
+  '點擊下方矩陣的格子可增減序對，右側即時判斷四種性質並給出反例。來源投影片為圖片，此例為教科書內容。'],
+ glossary:[{term:'二元關係',def:'S × T 的子集，描述兩個集合元素之間的配對。'},{term:'反身性 reflexive',def:'對所有 a，(a,a) 都在 R 中。'},{term:'對稱性 symmetric',def:'(a,b) ∈ R 時，(b,a) 也在 R 中。'},{term:'反對稱性 antisymmetric',def:'(a,b) 與 (b,a) 同時在 R 中時，必有 a = b。'},{term:'遞移性 transitive',def:'(a,b)、(b,c) ∈ R 時，(a,c) 也在 R 中。'}],
+ cases:[{title:'日常情境：排隊順序',text:['「A 排在 B 前面（或同一人）」是一個關係：每人都在自己前面（反身）、互相不能同時排在對方前面（反對稱）、排在中間傳遞（遞移）。','「同社團」則是對稱的：A 同社團 B，B 也同社團 A。']}],
+ table:{caption:'四種性質的判斷條件與矩陣特徵',head:['性質','判斷條件（對所有元素）','0/1 矩陣 M 的特徵'],rows:[
+   ['反身 reflexive','(a,a) ∈ R','對角線全為 1'],
+   ['對稱 symmetric','(a,b) ∈ R ⇒ (b,a) ∈ R','M = Mᵀ（對稱矩陣）'],
+   ['反對稱 antisymmetric','(a,b),(b,a) ∈ R ⇒ a = b','i ≠ j 時 M[i][j] 與 M[j][i] 不同時為 1'],
+   ['遞移 transitive','(a,b),(b,c) ∈ R ⇒ (a,c) ∈ R','M 的布林平方 M² 中的 1 在 M 中也是 1']],hi:[]},
+ build(stage,ctx){
+  const N=4, R0=['1,1','2,2','3,3','4,4','1,2','2,1','2,3'];
+  let R=new Set(R0);
+  const has=(a,b)=>R.has(a+','+b);
+  const check=E('div',{class:'canvas'});
+  const holder=E('div');
+  function props(){
+    const pairs=[...R].map(s=>s.split(',').map(Number));
+    const out=[];
+    let bad=null;
+    for(let i=1;i<=N;i++) if(!has(i,i)){bad=`(${i},${i}) ∉ R`;break;}
+    out.push({n:'反身 reflexive',ok:!bad,why:bad||'每個 (a,a) 都在 R 中'});
+    bad=null;
+    for(const [a,b] of pairs) if(!has(b,a)){bad=`(${a},${b}) ∈ R，但 (${b},${a}) ∉ R`;break;}
+    out.push({n:'對稱 symmetric',ok:!bad,why:bad||'每個 (a,b) 的反向 (b,a) 都在 R 中'});
+    bad=null;
+    for(const [a,b] of pairs) if(a!==b&&has(b,a)){bad=`(${a},${b}) 與 (${b},${a}) 同時在 R 中`;break;}
+    out.push({n:'反對稱 antisymmetric',ok:!bad,why:bad||'沒有兩個不同元素互相有關'});
+    bad=null;
+    outer: for(const [a,b] of pairs) for(let c=1;c<=N;c++) if(has(b,c)&&!has(a,c)){bad=`(${a},${b}),(${b},${c}) ∈ R，但 (${a},${c}) ∉ R`;break outer;}
+    out.push({n:'遞移 transitive',ok:!bad,why:bad||'任意接力路徑都有直通序對'});
+    return out;
+  }
+  function draw(){
+    holder.innerHTML='';
+    const cs=44,off=34,W=off+N*cs+10;
+    const s=Shell.svg(W,W,{});
+    for(let k=1;k<=N;k++){
+      s.append(svgText(String(k),{x:off+(k-1)*cs+cs/2,y:off-12,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'}));
+      s.append(svgText(String(k),{x:off-12,y:off+(k-1)*cs+cs/2+5,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'}));
+    }
+    for(let i=1;i<=N;i++)for(let j=1;j<=N;j++){
+      const on=has(i,j), key=i+','+j;
+      const r=SV('rect',{x:off+(j-1)*cs+2,y:off+(i-1)*cs+2,width:cs-4,height:cs-4,rx:6,
+        style:on?'fill:var(--accent);cursor:pointer':'fill:var(--card2);cursor:pointer;stroke:var(--border)'});
+      r.addEventListener('click',()=>{R.has(key)?R.delete(key):R.add(key);draw();});
+      s.append(r);
+      s.append(svgText(on?'1':'0',{x:off+(j-1)*cs+cs/2,y:off+(i-1)*cs+cs/2+5,'text-anchor':'middle',style:on?'fill:var(--card);pointer-events:none':'fill:var(--muted);pointer-events:none'}));
+    }
+    holder.append(s);
+    check.innerHTML='';
+    props().forEach(p=>check.append(E('div',{class:'case'},E('div',{class:'ct'},(p.ok?'✓ ':'✗ ')+p.n),E('p',null,p.why))));
+  }
+  stage.append(E('div',{class:'controls'},
+    Shell.btn('恢復初始',()=>{R=new Set(R0);draw();}),
+    Shell.btn('清空',()=>{R=new Set();draw();}),
+    Shell.btn('恆等 (=)',()=>{R=new Set([1,2,3,4].map(i=>i+','+i));draw();}),
+    Shell.btn('全部 S×S',()=>{R=new Set();for(let i=1;i<=N;i++)for(let j=1;j<=N;j++)R.add(i+','+j);draw();})));
+  stage.append(E('div',{class:'caption'},'S = {1,2,3,4}。藍格 = 1（(a,b) ∈ R），點擊增減序對。'));
+  stage.append(holder, check);
+  draw();
+ }},
+
+// 2 -----------------------------------------------------------------
+{id:'closure', title:'閉包（反身、對稱、遞移）',
+ desc:[
+  '閉包是在原關係 R 上「最少」補上序對，使它具有某個性質，同時仍包含 R。反身閉包 r(R) 補對角線，對稱閉包 s(R) = R ∪ R⁻¹ 補上反向序對。',
+  '遞移閉包 t(R) = R ∪ R² ∪ R³ ∪ …，意思是「從 a 經過若干步可以到達 b」，因此 (a,b) ∈ t(R)。Warshall 演算法可以用三層迴圈在 O(n³) 計算它。',
+  '下方逐步顯示：藍格是原關係，綠格是本步新增的序對。來源投影片為圖片，此例為教科書內容。'],
+ glossary:[{term:'閉包 closure',def:'補上最少序對使關係具有某性質，且仍包含原關係。'},{term:'反身閉包 r(R)',def:'R ∪ {(a,a)}。'},{term:'對稱閉包 s(R)',def:'R ∪ R⁻¹，R⁻¹ 為所有序對反向的關係。'},{term:'遞移閉包 t(R)',def:'所有 R^k（k ≥ 1）的並集，即可達性關係。'},{term:'可達性',def:'從 a 出發經過一串關係可到達 b。'}],
+ cases:[{title:'日常情境：捷運轉乘',text:['捷運站之間有「直達」關係：A→B、B→C（只能直達相鄰站）。','轉乘後 A 可以到 C，這就是 t(R)：把所有「可接力到達」的站對都加入。']}],
+ build(stage,ctx){
+  const N=4, R0=[[1,2],[2,3],[3,4]];
+  const key=(a,b)=>a+','+b;
+  const base=new Set(R0.map(p=>key(p[0],p[1])));
+  const diag=new Set([1,2,3,4].map(i=>key(i,i)));
+  const inv=new Set(R0.map(([a,b])=>key(b,a)));
+  const tr=warshall(R0,N);
+  const diff=s=>new Set([...s].filter(k=>!base.has(k)));
+  const steps=[
+    {cap:'原始關係 R = {(1,2), (2,3), (3,4)}（藍格）', add:new Set()},
+    {cap:'反身閉包 r(R)：補上對角線 (1,1),(2,2),(3,3),(4,4)', add:diag},
+    {cap:'對稱閉包 s(R)：補上反向 (2,1),(3,2),(4,3)', add:inv},
+    {cap:'遞移閉包 t(R)：(1,2),(2,3)⇒(1,3)；(2,3),(3,4)⇒(2,4)；(1,3),(3,4)⇒(1,4)', add:diff(tr)}
+  ];
+  stage.append(E('div',{class:'caption'},'以下每一步都在 R 上獨立計算閉包。'));
+  ctx.stepper(steps.map(s=>({caption:s.cap,run:(canvas)=>{
+    canvas.append(gridRel(N,base,s.add),E('p',{class:'mono'},'新增序對：'+pairsStr(s.add)));
+    canvas.append(E('p',null,'結果 |R| = '+(base.size+s.add.size)+' 個序對'));
+  }})));
+ }},
+
+// 3 -----------------------------------------------------------------
+{id:'partial-order-hasse', title:'偏序關係與 Hasse 圖',
+ desc:[
+  '偏序關係是同時具有反身、反對稱、遞移的關係，常見例子有 ≤、整除 |、集合包含 ⊆。「偏」的意思是：有些元素之間無法比較（例如 2 與 3 在整除下互不相關）。',
+  '畫 Hasse 圖的步驟：(1) 畫出有向圖；(2) 去掉自迴圈（反身性）；(3) 去掉遞移邊，也就是能由其他兩段路徑推出的邊；(4) 去掉箭頭，約定較大的元素畫在上方。',
+  '下例是 D = {1,2,3,4,6,12} 上的整除關係：完整有向圖有 12 條非自迴圈的邊，去掉遞移邊後剩 7 條。點擊節點可高亮它可比較的元素。來源投影片為圖片，此例為教科書內容。'],
+ glossary:[{term:'偏序關係',def:'反身、反對稱、遞移三者同時成立的關係。'},{term:'可比較',def:'a R b 或 b R a 其中之一成立。'},{term:'遞移邊',def:'能由其他路徑推得的邊，畫 Hasse 圖時省略。'},{term:'Hasse 圖',def:'偏序的簡化有向圖：無自迴圈、無遞移邊、無箭頭。'},{term:'極大元／極小元',def:'在偏序中，沒有比它更大（或更小）的元素。'}],
+ cases:[{title:'日常情境：公司組織階層',text:['「直屬主管」與「上級」關係：A 是 B 的上級，B 是 C 的上級，則 A 也是 C 的上級（遞移）。','畫組織圖時我們只畫直屬線，不畫跨越中間層級的線，這正是 Hasse 圖的做法。']}],
+ build(stage,ctx){
+  const D=[1,2,3,4,6,12];
+  const pos={1:[150,290],2:[90,200],3:[230,200],4:[40,110],6:[230,110],12:[150,20]};
+  const dvd=(a,b)=>a!==b&&b%a===0;
+  const pairs=[];
+  D.forEach(a=>D.forEach(b=>{if(dvd(a,b))pairs.push([a,b]);}));
+  const isTrans=(a,b)=>D.some(c=>c!==a&&c!==b&&dvd(a,c)&&dvd(c,b));
+  const nodes=D.map(v=>({data:{id:String(v),label:String(v)},position:{x:pos[v][0],y:pos[v][1]}}));
+  const mk=(list,extra)=>list.map(([a,b])=>({data:{id:a+'-'+b,source:String(a),target:String(b)},classes:extra(a,b)}));
+  const hasse=pairs.filter(([a,b])=>!isTrans(a,b));
+  function draw(canvas,edges){
+    const els=[...nodes,...edges];
+    const cy=ctx.cy(canvas,els,cyStyle,{name:'preset'});
+    if(!cy) return;
+    cy.fit(undefined,20);
+    cy.on('tap','node',evt=>{
+      const v=+evt.target.id();
+      cy.nodes().removeClass('hi');
+      cy.nodes().forEach(m=>{const w=+m.id(); if(w===v||dvd(v,w)||dvd(w,v))m.addClass('hi');});
+    });
+  }
+  const steps=[
+    {cap:'整除關係的完整有向圖：12 條非自迴圈的邊（a → b 表示 a | b）',run:c=>draw(c,mk(pairs,()=>'dir'))},
+    {cap:'紅色虛線為遞移邊：例如 1|2、2|4 ⇒ 1|4，因此 (1,4) 可省略。', run:c=>draw(c,mk(pairs,(a,b)=>isTrans(a,b)?'dir trans':'dir'))},
+    {cap:'移除遞移邊與箭頭後剩 7 條邊：這就是 Hasse 圖（向上為較大元素）', run:c=>draw(c,mk(hasse,()=>''))},
+    {cap:'Hasse 圖（可點擊節點，高亮與它可比較的元素，例如 4 與 1、2、12 可比較；4 與 3、6 不可比較）', run:c=>draw(c,mk(hasse,()=>''))}
+  ];
+  ctx.stepper(steps);
+ }},
+
+// 4 -----------------------------------------------------------------
+{id:'topological-sort', title:'拓樸排序（DFS + 堆疊）',
+ desc:[
+  '拓樸排序只適用於有向無環圖（DAG）。它把所有頂點排成一列，使每一條邊 u→v 的 u 都排在 v 前面。若圖中有環，就不可能排序。',
+  '演算法（DFS 後序 + 堆疊）：從任一未拜訪的節點開始，遞迴拜訪它的後繼節點；當所有後繼都完成時，才把該節點放入堆疊；全部完成後，依序彈出堆疊即為拓樸排序。',
+  '下例是來源投影片的課程先修表（8 門課），邊表示「先修 → 課程」。下方逐步顯示 DFS 的進入與完成，最後一步示範加入回邊後形成環的情況。來源投影片的示意圖為圖片，此例為表格內容。'],
+ glossary:[{term:'有向無環圖 DAG',def:'有方向、且沒有任何環的圖，是拓樸排序的必要條件。'},{term:'拓樸排序',def:'DAG 頂點的線性排列，使每條有向邊都從前指向後。'},{term:'先修條件',def:'修某課程前必須先完成的課程，即一條有向邊。'},{term:'深度優先搜尋 DFS',def:'沿著一條路走到底，再回頭嘗試其他分支的搜尋方式。'},{term:'堆疊 stack',def:'後進先出的資料結構；本演算法用來記錄完成順序。'}],
+ cases:[{title:'日常情境：煮麵的步驟',text:['食譜的步驟有先後：燒水之後才能下麵；切菜與煮湯可以任意順序。','把所有「必須先做」的關係畫成有向圖，拓樸排序就給出一個可行的做菜順序。']}],
+ build(stage,ctx){
+  const V=['CS101','CS202','CS203','CS205','CS206','IT240','IS350','CS390'];
+  const EDG=[['CS101','CS202'],['CS202','CS203'],['CS101','CS205'],['CS205','CS206'],['IT240','IS350'],['CS203','CS390'],['CS206','CS390'],['IS350','CS390']];
+  const P={CS101:[40,120],CS202:[170,60],CS203:[300,60],CS205:[170,180],CS206:[300,180],IT240:[40,260],IS350:[170,260],CS390:[440,140]};
+  const succ=v=>EDG.filter(e=>e[0]===v).map(e=>e[1]);
+  const state={}, stack=[], evs=[];
+  const snap=()=>({...state});
+  function dfs(v){
+    state[v]='active'; evs.push({t:'enter',v,st:snap(),stk:stack.slice()});
+    for(const w of succ(v)) if(!state[w]) dfs(w);
+    stack.push(v); state[v]='done'; evs.push({t:'finish',v,st:snap(),stk:stack.slice()});
+  }
+  V.forEach(v=>{if(!state[v])dfs(v);});
+  const order=stack.slice().reverse();
+  const allDone=Object.fromEntries(V.map(v=>[v,'done']));
+  function draw(canvas,st,extra){
+    const els=V.map(v=>({data:{id:v,label:v,state:st[v]||'idle'},position:{x:P[v][0],y:P[v][1]}}));
+    EDG.forEach(([a,b])=>els.push({data:{id:a+'>'+b,source:a,target:b}}));
+    if(extra) els.push({data:{id:'back',source:'CS390',target:'CS101'},classes:'bad'});
+    const cy=ctx.cy(canvas,els,cyStyle,{name:'preset'});
+    if(cy) cy.fit(undefined,20);
+  }
+  const steps=evs.map(e=>({
+    caption:(e.t==='enter'?`進入 ${e.v}，檢查它的後繼節點`:`${e.v} 的後繼都已完成，放入堆疊`)+`（堆疊由底到頂：${e.stk.join(' → ')||'空'}）`,
+    run:c=>draw(c,e.st)}));
+  steps.push({caption:'堆疊全部完成後，由頂到底彈出即為拓樸排序：'+order.join(' → '),run:c=>draw(c,allDone)});
+  steps.push({caption:'若再加入 CS390 → CS101，會形成環 CS101→CS202→CS203→CS390→CS101，DFS 會遇到仍在處理中的節點，因此不存在拓樸排序。',run:c=>draw(c,allDone,true)});
+  ctx.stepper(steps);
+ }},
+
+// 5 -----------------------------------------------------------------
+{id:'functions', title:'函數與其性質（單射、映成、雙射）',
+ desc:[
+  '函數 f: A → B 是一種對應：A 中每個元素「恰好一次」被對應到 B 中的一個元素（不能 0 個，也不能 2 個以上）；B 中的元素則可以被對應 0 次、1 次或多次。這與程式語言中「每次呼叫只回傳一個值」的概念一致。',
+  '定義域是輸入集合 A，對應域是輸出集合 B，值域 f(A) 是實際輸出的集合，是 B 的子集。一對一（單射）表示不同輸入一定給出不同輸出；映成（滿射）表示值域等於對應域；雙射同時是兩者，且只有雙射才有反函數。',
+  '排列 permutation 是定義域與對應域相同的雙射；錯排 dearrangement 是沒有任何元素對應到自己的排列。點擊左側任一節點可切換它的對應，或使用下方預設按鈕。'],
+ glossary:[{term:'函數',def:'每個輸入恰有一個輸出的對應規則。'},{term:'定義域',def:'函數輸入所取自的集合。'},{term:'對應域',def:'函數輸出所取自的超集合。'},{term:'值域',def:'實際輸出值的集合，是對應域的子集。'},{term:'一對一（單射）',def:'對應域中每個值至多來自一個輸入。'},{term:'映成（滿射）',def:'值域等於對應域。'}],
+ review:[
+  'Onto（映成）：值域等於對應域的函數。',
+  'One-to-one（一對一）：對應域中每個值至多與一個輸入相關。',
+  'Bijective（雙射）：同時映成且一對一，是反函數存在的必要條件。',
+  'Domain（定義域）、Codomain（對應域）、Range（值域）：輸入、可能輸出、實際輸出。',
+  'Function（函數）：兩集合之間的對應，A 的每個元素恰用一次。',
+  'Permutation（排列）：定義域與對應域相同的雙射。',
+  'Dearrangement（錯排）：排列中沒有任何元素映到自己。'],
+ cases:[{title:'日常情境：考試成績',text:['「每位學生只有一個分數」是函數：學生是輸入，分數是輸出。','若兩位學生同分，這個函數不是一對一；若沒有人得到 100 分，它也不是映成。']}],
+ build(stage,ctx){
+  const X=[1,2,3,4], Y=['a','b','c','d'];
+  let F=[[0],[1],[2],[3]];
+  const W=520,H=300;
+  const svgNode=ctx.svg(W,H,{});
+  const d=ctx.d3.select(svgNode);
+  const info=E('div',{class:'canvas'});
+  const xs=90, yxs=430, ys=i=>40+i*64;
+  const mid='arr-fn-'+(++UID);
+  function draw(){
+    d.selectAll('*').remove();
+    d.append('defs').append('marker').attr('id',mid).attr('viewBox','0 0 10 10').attr('refX',9).attr('refY',5)
+      .attr('markerWidth',7).attr('markerHeight',7).attr('orient','auto').append('path').attr('d','M0,0L10,5L0,10z').attr('style','fill:var(--accent)');
+    d.append('text').attr('x',xs).attr('y',22).attr('text-anchor','middle').attr('style','fill:var(--muted)').text('定義域 A');
+    d.append('text').attr('x',yxs).attr('y',22).attr('text-anchor','middle').attr('style','fill:var(--muted)').text('對應域 B');
+    F.forEach((ts,i)=>ts.forEach(j=>{
+      d.append('line').attr('x1',xs+20).attr('y1',ys(i)).attr('x2',yxs-22).attr('y2',ys(j))
+        .attr('marker-end','url(#'+mid+')').attr('style','stroke:var(--accent);stroke-width:2');
+    }));
+    X.forEach((v,i)=>{
+      const g=d.append('g').attr('style','cursor:pointer').on('click',()=>{
+        const ts=F[i]; F[i]=ts.length===1?[(ts[0]+1)%Y.length]:[0]; draw();
+      });
+      g.append('circle').attr('cx',xs).attr('cy',ys(i)).attr('r',20).attr('style','fill:var(--card2);stroke:var(--ink2)');
+      g.append('text').attr('x',xs).attr('y',ys(i)+5).attr('text-anchor','middle').attr('style','fill:var(--ink);font-weight:700').text(v);
+    });
+    Y.forEach((v,j)=>{
+      d.append('circle').attr('cx',yxs).attr('cy',ys(j)).attr('r',20).attr('style','fill:var(--card2);stroke:var(--ink2)');
+      d.append('text').attr('x',yxs).attr('y',ys(j)+5).attr('text-anchor','middle').attr('style','fill:var(--ink);font-weight:700').text(v);
+    });
+    const isF=F.every(t=>t.length===1);
+    const vals=isF?F.map(t=>t[0]):[];
+    const inj=isF&&new Set(vals).size===vals.length;
+    const range=isF?[...new Set(vals)].sort():[];
+    const onto=isF&&range.length===Y.length;
+    info.innerHTML='';
+    const line=(ok,t)=>E('div',{class:'case'},E('p',null,(ok?'✓ ':'✗ ')+t));
+    info.append(
+      line(isF,isF?'是函數：每個輸入恰有一個輸出':'不是函數：某個輸入對應到多個輸出'),
+      line(inj,'一對一（單射）'+(inj?'':'：有兩個輸入對應到同一輸出')),
+      line(onto,'映成（滿射）'+(onto?'':'：值域 '+(isF?'{'+range.map(k=>Y[k]).join(', ')+'}':'—')+' ≠ 對應域 {a, b, c, d}')),
+      line(inj&&onto,'雙射：'+(inj&&onto?'是，因此存在反函數':'否，因此沒有反函數')));
+  }
+  const setF=arr=>{F=arr.map(x=>Array.isArray(x)?x:[x]);draw();};
+  stage.append(E('div',{class:'controls'},
+    Shell.btn('雙射',()=>setF([0,1,2,3])),
+    Shell.btn('常數',()=>setF([0,0,0,0])),
+    Shell.btn('多對一',()=>setF([0,0,1,2])),
+    Shell.btn('非函數（1 有兩個輸出）',()=>setF([[0,1],[1],[2],[3]]))));
+  stage.append(E('div',{class:'caption'},'點擊左側節點，切換它的對應（a→b→c→d 循環）。'));
+  stage.append(svgNode,info);
+  draw();
+ }},
+
+// 6 -----------------------------------------------------------------
+{id:'inverse-composition', title:'反函數與合成函數',
+ desc:[
+  '若 f: A → B 是雙射，則反函數 f⁻¹: B → A 定義為：f⁻¹(b) = a 當且僅當 f(a) = b。只有雙射才有反函數：若不是一對一，某個 b 會對應到多個 a；若不是映成，某些 b 根本沒有對應的 a。',
+  '合成函數 (g∘f)(x) = g(f(x))，先套用 f，再套用 g。前提是 f 的輸出能作為 g 的輸入，也就是 f 的對應域要和 g 的定義域相容。合成後 f⁻¹∘f 與 f∘f⁻¹ 都是恆等函數。',
+  '下例中 f: {1,2,3} → {a,b,c} 是雙射，g: {a,b,c} → {x,y,z} 不是一對一（b 與 c 都對應到 x）。下方逐步顯示 f、g、f⁻¹ 以及合成的三條路徑。來源投影片為圖片，此例為教科書內容。'],
+ glossary:[{term:'反函數 f⁻¹',def:'把 f 的箭頭反過來，只有雙射才存在。'},{term:'合成函數 g∘f',def:'先 f 後 g：(g∘f)(x) = g(f(x))。'},{term:'恆等函數',def:'把每個元素對應到自己的函數 id(x) = x。'},{term:'置換 permutation',def:'定義域與對應域相同的雙射，例如 1→2→3→1。'}],
+ cases:[{title:'日常情境：溫度換算',text:['攝氏轉華氏 F = 1.8C + 32 是雙射，因此有反函數：華氏轉攝氏。','若把「華氏轉攝氏」再接「攝氏轉華氏」，結果等於原值，這就是恆等函數 f⁻¹∘f。']}],
+ build(stage,ctx){
+  const X=[1,2,3], Y=['a','b','c'], Z=['x','y','z'];
+  const f=[0,2,1];   // 1→a, 2→c, 3→b
+  const g=[1,0,0];   // a→y, b→x, c→x
+  const W=560;
+  const diagram=(cols,arrows)=>{
+    const H=60+3*70;
+    const s=Shell.svg(W,H,{});
+    const mid='ah-'+(++UID);
+    s.append(SV('defs',null,SV('marker',{id:mid+'h',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},SV('path',{d:'M0,0L10,5L0,10z',style:'fill:var(--accent)'})),
+      SV('marker',{id:mid+'d',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto'},SV('path',{d:'M0,0L10,5L0,10z',style:'fill:var(--muted)'}))));
+    const xOf=c=>cols.length===1?W/2:90+c*(380/(cols.length-1));
+    const yOf=i=>50+i*70;
+    cols.forEach((col,c)=>{
+      col.labels.forEach((lab,i)=>{
+        s.append(SV('circle',{cx:xOf(c),cy:yOf(i),r:20,style:'fill:var(--card2);stroke:var(--ink2)'}));
+        s.append(svgText(lab,{x:xOf(c),y:yOf(i)+5,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'}));
+      });
+      s.append(svgText(col.name,{x:xOf(c),y:24,'text-anchor':'middle',style:'fill:var(--muted)'}));
+    });
+    arrows.forEach(a=>{
+      const x1=xOf(a.a[0]),y1=yOf(a.a[1]),x2=xOf(a.b[0]),y2=yOf(a.b[1]);
+      const L=Math.hypot(x2-x1,y2-y1), ux=(x2-x1)/L, uy=(y2-y1)/L;
+      s.append(SV('line',{x1:x1+ux*22,y1:y1+uy*22,x2:x2-ux*24,y2:y2-uy*24,
+        'marker-end':`url(#${mid}${a.hot?'h':'d'})`,
+        style:a.hot?'stroke:var(--accent);stroke-width:3':'stroke:var(--muted);stroke-width:1.5;opacity:.55'}));
+    });
+    return s;
+  };
+  const fA=X.map((_,i)=>({a:[0,i],b:[1,f[i]]}));
+  const gA=Y.map((_,j)=>({a:[1,j],b:[2,g[j]]}));
+  const cols3=[{name:'X',labels:X.map(String)},{name:'Y',labels:Y},{name:'Z',labels:Z}];
+  const colsXY=[cols3[0],cols3[1]], colsYZ=[cols3[1],cols3[2]];
+  const colsYX=[cols3[1],cols3[0]], colsXZ=[cols3[0],cols3[2]];
+  const comp=X.map((_,i)=>g[f[i]]);
+  const steps=[
+    {caption:'函數 f: X → Y。每個輸入只有一個箭頭，且 1、2、3 的像各不相同，因此 f 是雙射。',run:c=>c.append(diagram(colsXY,fA.map(a=>({...a,hot:true}))))},
+    {caption:'函數 g: Y → Z。b 與 c 都對應到 x，所以 g 不是一對一；但它仍是函數。',run:c=>c.append(diagram(colsYZ,gA.map(a=>({...a,hot:true}))))},
+    {caption:'f 是雙射，所以反函數 f⁻¹: Y → X 存在：把每個箭頭反過來（a→1, c→2, b→3）。',run:c=>c.append(diagram(colsYX,fA.map(a=>({a:a.b,b:a.a,hot:true}))))}
+  ];
+  X.forEach((x,i)=>{
+    steps.push({caption:`(g∘f)(${x}) = g(f(${x})) = g(${Y[f[i]]}) = ${Z[comp[i]]}`,run:c=>{
+      const arr=[...fA.map((a,k)=>({...a,hot:k===i})),...gA.map((a,j)=>({...a,hot:j===f[i]}))];
+      c.append(diagram(cols3,arr));
+    }});
+  });
+  steps.push({caption:'合成 g∘f 的結果：1→y, 2→x, 3→x。這裡 g∘f 不是一對一，因為 g 不是。',run:c=>{
+    c.append(diagram(colsXZ,X.map((_,i)=>({a:[0,i],b:[1,comp[i]],hot:true}))));
+  }});
+  ctx.stepper(steps);
+ }},
+
+// 7 -----------------------------------------------------------------
+{id:'counting-functions', title:'計算函數的數量',
+ desc:[
+  '從 |A| = m 到 |B| = n 的函數總數是 n^m：A 的每個元素獨立地從 n 個選項中挑一個（乘法原理）。例如 3 個輸入、2 個輸出，有 2³ = 8 種函數。',
+  '一對一函數的數量是 P(n,m) = n!/(n−m)!（m > n 時為 0），因為輸出是從 n 個元素中取 m 個不重複的排列。映成函數用容斥原理計算：Σ(k=0 到 n) (−1)^k C(n,k)(n−k)^m。',
+  '當 m = n 時，一對一與映成等價，雙射數量為 n!。下方逐步列舉 3 → 2 的 8 種函數。來源投影片為圖片，此例為教科書內容。'],
+ glossary:[{term:'乘法原理',def:'若各步驟分別有 a、b 種選擇，整體有 a×b 種。'},{term:'排列 P(n,r)',def:'從 n 個不同元素中取 r 個並排列的方式數。'},{term:'組合 C(n,r)',def:'從 n 個元素中取 r 個（不計順序）的方式數。'},{term:'容斥原理',def:'用全體減去不符合的部分，再加回被重複扣除的部分。'},{term:'階乘 n!',def:'1×2×…×n，表示 n 個元素的排列數。'}],
+ cases:[{title:'日常情境：抽獎',text:['m 位同學各抽一個獎，獎品有 n 種：每位同學的抽法是一個函數（同學 → 獎品）。','若每種獎品只能給一人，就是一對一；若每種獎品至少要有人拿到，就是映成。']}],
+ build(stage,ctx){
+  let m=3,n=2;
+  const out=E('div',{class:'canvas'});
+  const mLab=E('b',null,String(m)), nLab=E('b',null,String(n));
+  function calc(){
+    const total=n**m;
+    const inj=Pnk(n,m);
+    let onto=0;
+    for(let k=0;k<=n;k++) onto+=(k%2?-1:1)*Cnk(n,k)*(n-k)**m;
+    const bij=m===n?fact(n):0;
+    out.innerHTML='';
+    out.append(
+      E('div',{class:'case'},E('div',{class:'ct'},'函數總數'),E('p',{class:'mono'},`n^m = ${n}^${m} = ${total}`)),
+      E('div',{class:'case'},E('div',{class:'ct'},'一對一（單射）'),E('p',{class:'mono'},m>n?`m > n，無一對一函數 = 0`:`P(n,m) = ${n}!/(${n}−${m})! = ${inj}`)),
+      E('div',{class:'case'},E('div',{class:'ct'},'映成（滿射）'),E('p',{class:'mono'},`Σ(−1)^k·C(n,k)·(n−k)^m = ${onto}`)),
+      E('div',{class:'case'},E('div',{class:'ct'},'雙射'),E('p',{class:'mono'},m===n?`n! = ${bij}`:'m ≠ n，無雙射 = 0')));
+  }
+  stage.append(E('div',{class:'controls'},
+    E('label',null,'|A| = m ',mLab,' ',E('input',{type:'range',min:1,max:4,value:m,oninput:e=>{m=+e.target.value;mLab.textContent=String(m);calc();}})),
+    E('label',null,'　|B| = n ',nLab,' ',E('input',{type:'range',min:1,max:5,value:n,oninput:e=>{n=+e.target.value;nLab.textContent=String(n);calc();}}))));
+  stage.append(out);
+  calc();
+  // stepper: enumerate 3 → 2
+  const A=['a','b','c'], B=['0','1'];
+  const all=[];
+  for(let k=0;k<2**3;k++){ all.push(A.map((_,i)=>B[(k>>(2-i))&1])); }
+  const steps=[{caption:'第一步：每個輸入各有 2 種選擇，共 2×2×2 = 2³ = 8 種函數。',run:c=>c.append(E('p',{class:'mono'},'f(a) ∈ {0,1}，f(b) ∈ {0,1}，f(c) ∈ {0,1}'))}];
+  all.forEach((vals,k)=>steps.push({caption:`第 ${k+1} 個函數：f(a)=${vals[0]}, f(b)=${vals[1]}, f(c)=${vals[2]}`,run:c=>{
+    const t=E('table',{class:'tbl'});
+    t.append(E('thead',null,E('tr',null,E('th',null,'函數'),E('th',null,'f(a)'),E('th',null,'f(b)'),E('th',null,'f(c)'))));
+    const body=E('tbody');
+    all.slice(0,k+1).forEach((v,r)=>body.append(E('tr',{class:r===k?'hi':''},E('td',null,'f'+(r+1)),E('td',null,v[0]),E('td',null,v[1]),E('td',null,v[2]))));
+    t.append(body); c.append(t);
+    c.append(E('p',null,`已列出 ${k+1} / 8 個函數`));
+  }}));
+  ctx.stepper(steps);
+ }},
+
+// 8 -----------------------------------------------------------------
+{id:'mod-caesar', title:'模運算與凱撒加密',
+ desc:[
+  'a mod n 表示 a 除以 n 的餘數 r，滿足 a = qn + r 且 0 ≤ r < n。例如 10 mod 3 = 1，時鐘 12 小時制也是 mod 12 的運算。負數要調整：(−1) mod 26 = 25。來源投影片的 mod 圖例為圖片，此例為教科書內容。',
+  '凱撒加密把每個字母往後移 k 位，並在字母表內循環：c = (p + k) mod 26，解密為 p = (c − k) mod 26。它是一種替換密碼，金鑰 k 必須保密，因此屬於私密金鑰（private key）加密。',
+  '因為只有 25 種可能的金鑰（1 到 25），最簡單的破解方法就是逐一嘗試全部金鑰（課堂作業的提示）。下方可調整金鑰、輸入文字並嘗試暴力破解。'],
+ glossary:[{term:'模運算 mod',def:'取除以 n 的餘數。'},{term:'同餘',def:'a 與 b 除以 n 餘數相同，記作 a ≡ b (mod n)。'},{term:'凱撒加密',def:'每個字母移動固定位數的替換式加密。'},{term:'替換密碼',def:'把明文每個字元替換成另一個字元的加密方式。'},{term:'私密金鑰加密',def:'加解密使用同一把必須保密的金鑰。'}],
+ cases:[{title:'日常情境：12 小時制時鐘',text:['現在是 10 點，8 小時後是幾點？答案是 (10 + 8) mod 12 = 6 點。','時鐘的循環正是模運算：數字在 0 到 11 之間循環，超過就從頭算。']}],
+ build(stage,ctx){
+  const AL='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const md=(a,n)=>((a%n)+n)%n;
+  let key=3, mode='enc';
+  const ring=ctx.svg(360,360,{});
+  const outBox=E('div',{class:'caption mono'});
+  const brute=E('div',{class:'canvas'});
+  const modIn=E('input',{type:'number',value:'37',style:'width:90px'});
+  const modOut=E('div',{class:'mono'});
+  function drawMod(){
+    const a=+modIn.value; const r=md(a,26); const q=Math.floor((a-r)/26);
+    modOut.textContent=`${a} = 26 × ${q} + ${r}，所以 ${a} mod 26 = ${r}`;
+  }
+  function conv(text){
+    return [...text.toUpperCase()].map(ch=>{
+      const i=AL.indexOf(ch); if(i<0) return ch;
+      return AL[mode==='enc'?md(i+key,26):md(i-key,26)];
+    }).join('');
+  }
+  function drawRing(){
+    ring.innerHTML='';
+    const cx=180,cy=180;
+    for(let i=0;i<26;i++){
+      const a=(-90+i*360/26)*Math.PI/180;
+      const x1=cx+160*Math.cos(a), y1=cy+160*Math.sin(a)+5;
+      const x2=cx+112*Math.cos(a), y2=cy+112*Math.sin(a)+5;
+      ring.append(svgText(AL[i],{x:x1,y:y1,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700;font-size:13px'}));
+      ring.append(svgText(AL[(i+key)%26],{x:x2,y:y2,'text-anchor':'middle',style:'fill:var(--accent);font-weight:700;font-size:13px'}));
+    }
+  }
+  function upd(){
+    drawRing();
+    const src=txtIn.value;
+    outBox.textContent=`金鑰 k = ${key}，${mode==='enc'?'加密':'解密'}結果：${conv(src)}`;
+  }
+  const txtIn=E('input',{type:'text',value:'MATH',maxlength:60,style:'width:100%',oninput:upd});
+  const keyR=E('input',{type:'range',min:0,max:25,value:key,oninput:e=>{key=+e.target.value;keyLab.textContent=String(key);upd();}});
+  const keyLab=E('b',null,String(key));
+  stage.append(E('div',{class:'controls'},
+    E('label',null,'金鑰 k ',keyLab,' ',keyR),
+    Shell.btn('加密',()=>{mode='enc';upd();},mode==='enc'?'primary':''),
+    Shell.btn('解密',()=>{mode='dec';upd();})));
+  stage.append(E('div',{class:'caption'},'外圈 = 明文字母，內圈 = 位移後的字母。'),ring,txtIn,outBox);
+  stage.append(E('div',{class:'caption'},'mod 練習：'),E('div',{class:'controls'},modIn),modOut);
+  modIn.addEventListener('input',drawMod);
+  stage.append(E('div',{class:'controls'},Shell.btn('暴力破解（嘗試 k = 1..25）',()=>{
+    const cipher=txtIn.value;
+    brute.innerHTML='';
+    for(let k=1;k<=25;k++){
+      brute.append(E('p',{class:'mono'},`k=${String(k).padStart(2,'0')}： `+[...cipher.toUpperCase()].map(ch=>{const i=AL.indexOf(ch);return i<0?ch:AL[md(i-k,26)];}).join('')));
+    }
+  })),brute);
+  drawMod(); upd();
+ }},
+
+// 9 -----------------------------------------------------------------
+{id:'rsa', title:'RSA 公開金鑰加密（教學小數字）',
+ desc:[
+  'RSA 是公開金鑰加密演算法，名稱來自 Rivest、Shamir、Adleman，三人於 1977 年公開描述此演算法（當時皆在 MIT）。公開金鑰 (e, n) 用於加密，私密金鑰 d 用於解密；與凱撒加密不同，公開金鑰不需保密。',
+  '原理：取兩個質數 p、q，令 n = pq、φ(n) = (p−1)(q−1)。選 e 使 gcd(e, φ) = 1，並求 d 使 e·d ≡ 1 (mod φ)。加密 c = m^e mod n，解密 m = c^d mod n。',
+  '安全性來自「把 n 分解回 p、q 很困難」，真實系統使用數百位數的質數。本頁用 p = 61、q = 53（n = 3233）只為教學示範，不可用於真實加密。來源投影片的 RSA 說明為文字，數字例為教科書內容。'],
+ glossary:[{term:'公開金鑰',def:'(e, n)，任何人都可用來加密，但無法解密。'},{term:'私密金鑰',def:'d，只有接收者持有，用來解密。'},{term:'模反元素',def:'d 滿足 e·d ≡ 1 (mod φ)，即 e 在模 φ 下的反元素。'},{term:'歐拉 φ 函數',def:'φ(n) = (p−1)(q−1)，為 n = pq 時小於 n 且與 n 互質的數的個數。'},{term:'模指數運算',def:'計算 m^e mod n，可用平方取乘快速完成。'}],
+ cases:[{title:'日常情境：銀行意見箱',text:['意見箱的投口任何人都能投信（公開金鑰加密）；只有掌握鑰匙的管理員能打開箱子讀取（私密金鑰解密）。','RSA 的 (e, n) 就像投口，d 就像鑰匙。']}],
+ build(stage,ctx){
+  const p=61,q=53,n=p*q,phi=(p-1)*(q-1),e=17,d=2753;
+  const card=(...lines)=>E('div',{class:'case'},lines.map(l=>E('p',{class:'mono'},l)));
+  const flow=(labels)=>{
+    const s=Shell.svg(560,120,{});
+    labels.forEach((l,i)=>{
+      const x=40+i*130;
+      s.append(SV('rect',{x:x-50,y:40,width:100,height:44,rx:8,style:'fill:var(--card2);stroke:var(--ink2)'}));
+      s.append(svgText(l,{x:x,y:67,'text-anchor':'middle',style:'fill:var(--ink);font-size:12px;font-weight:700'}));
+      if(i<labels.length-1) s.append(SV('line',{x1:x+52,y1:62,x2:x+78,y2:62,style:'stroke:var(--accent);stroke-width:2'}));
+    });
+    return s;
+  };
+  const steps=[
+    {caption:'第 1 步：選兩個質數 p = 61、q = 53（教學用小數字）',run:c=>c.append(card('p = 61','q = 53'))},
+    {caption:'第 2 步：n = p × q = 3233（n 公開）',run:c=>c.append(card('n = 61 × 53 = 3233'))},
+    {caption:'第 3 步：φ(n) = (p−1)(q−1)（保密）',run:c=>c.append(card('φ(n) = 60 × 52 = 3120'))},
+    {caption:'第 4 步：選 e = 17，檢查 gcd(17, 3120) = 1，公開鑰 (e, n) = (17, 3233)',run:c=>c.append(card('gcd(17, 3120) = 1','公開鑰 (e, n) = (17, 3233)'))},
+    {caption:'第 5 步：求 d = e⁻¹ mod φ。驗證 17 × 2753 = 46801 = 15 × 3120 + 1，所以私密鑰 d = 2753',run:c=>c.append(card('17 × 2753 = 46801','46801 = 15 × 3120 + 1 ⇒ d = 2753'))},
+    {caption:'第 6 步：Alice 加密明文 m = 65：c = 65^17 mod 3233 = 2790',run:c=>c.append(card('c = 65^17 mod 3233 = 2790'))},
+    {caption:'第 7 步：Bob 用私密鑰解密：m = 2790^2753 mod 3233 = 65',run:c=>c.append(card('m = 2790^2753 mod 3233 = 65 ✓'))},
+    {caption:'流程：明文 → 公鑰加密 → 密文 → 私鑰解密 → 明文',run:c=>c.append(flow(['明文 65','加密 (17, 3233)','密文 2790','解密 d = 2753','明文 65']))}
+  ];
+  ctx.stepper(steps);
+  // interactive
+  const inp=E('input',{type:'number',min:0,max:3232,value:'65',style:'width:110px'});
+  const res=E('div',{class:'caption mono'});
+  const run=()=>{
+    const m=BigInt(inp.value||'0');
+    if(m<0n||m>=BigInt(n)){res.textContent=`請輸入 0 到 ${n-1} 之間的整數（需小於 n）`;return;}
+    const c=modpow(m,BigInt(e),BigInt(n));
+    const back=modpow(c,BigInt(d),BigInt(n));
+    res.textContent=`加密：${m}^${e} mod ${n} = ${c}；解密：${c}^${d} mod ${n} = ${back}`;
+  };
+  inp.addEventListener('input',run);
+  stage.append(E('div',{class:'controls'},E('label',null,'輸入明文 m（0 到 3232）',inp)),res);
+  run();
+ }},
+
+// 10 ----------------------------------------------------------------
+{id:'matrix-multiplication', title:'矩陣加法與乘法',
+ desc:[
+  'm 列 n 行的表格稱為 m×n 矩陣。線性方程組可以寫成矩陣形式：2x + 3y = 8 與 x − y = 1 可寫成 [[2,3],[1,−1]]·[x,y]ᵀ = [8,1]ᵀ。本章只介紹基本運算，更多應用見線性代數與機器學習課程。',
+  '加法：兩個矩陣必須同形狀（都是 m×n），逐格相加。乘法 C = AB：A 為 m×n、B 為 n×p 才能相乘，結果 C 為 m×p，且 C[i][j] 是 A 的第 i 列與 B 的第 j 行的內積。注意矩陣乘法一般不可交換，AB ≠ BA。',
+  '下例中 A 是 2×3、B 是 3×2，AB 是 2×2。逐步計算 C 的四個元素，並示範加法與不合法的乘法。來源投影片的例題為圖片，此例為教科書內容。'],
+ glossary:[{term:'矩陣',def:'把數字排成 m 列 n 行的長方形陣列。'},{term:'列與行',def:'矩陣的水平一列為 row，垂直一行為 column。'},{term:'矩陣加法',def:'同形狀矩陣逐格相加。'},{term:'矩陣乘法',def:'C[i][j] = Σ A[i][k]·B[k][j]，要求 A 的行數等於 B 的列數。'},{term:'內積',def:'兩個等長向量對應相乘再相加。'}],
+ cases:[{title:'日常情境：外送的價目表與數量',text:['兩家店 × 三種飲料的價格矩陣 P，乘上 三種飲料 × 1 的數量向量 Q，得到兩家店各自的總價 P·Q。','這正是矩陣乘法：每一列的價格與數量做內積。']}],
+ table:{caption:'運算規則',head:['運算','條件','結果形狀'],rows:[['加法 A + B','A、B 同為 m×n','m×n（逐格相加）'],['乘法 AB','A 為 m×n、B 為 n×p（A 的行數 = B 的列數）','m×p']],hi:[]},
+ build(stage,ctx){
+  const A=[[1,2,0],[3,-1,4]], B=[[2,1],[0,3],[1,2]];
+  const C=matMul(A,B);
+  const tbl=(M,hl,okCells)=>{
+    const t=E('table',{class:'mat'});
+    M.forEach((row,i)=>t.append(E('tr',null,row.map((v,j)=>{
+      let cls='';
+      if(hl&&hl(i,j)) cls='hl';
+      if(okCells&&okCells.has(i+','+j)) cls='ok';
+      return E('td',{class:cls},v===null?'?':String(v));
+    }))));
+    return t;
+  };
+  const row=(...kids)=>E('div',{class:'rowflex'},kids);
+  const steps=[{caption:'形狀：A (2×3) 與 B (3×2)。2×3 乘 3×2 得到 2×2 的 AB。',run:c=>c.append(row(tbl(A),E('span',null,'×'),tbl(B),E('span',null,'='),tbl(C.map(r=>r.map(()=>null)))))}];
+  const done=new Set();
+  for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+    const terms=A[i].map((v,k)=>`${v}×${B[k][j]}`).join(' + ');
+    const cap=`第 ${i+1} 列 · 第 ${j+1} 行：${terms} = ${C[i][j]}`;
+    const snapDone=new Set(done);
+    steps.push({caption:cap,run:c=>{
+      const key=i+','+j;
+      const cur=C.map((r,ii)=>r.map((v,jj)=>(snapDone.has(ii+','+jj)||ii+','+jj===key)?v:null));
+      c.append(row(tbl(A,(r,_)=>r===i),E('span',null,'×'),tbl(B,(_,cc)=>cc===j),E('span',null,'='),tbl(cur,null,new Set([key]))));
+      c.append(E('p',{class:'mono'},cap));
+    }});
+    done.add(key(i,j));
+  }
+  function key(i,j){return i+','+j;}
+  steps.push({caption:'矩陣加法：同形狀才能相加，例 [[1,2],[3,4]] + [[0,1],[1,0]] = [[1,3],[4,4]]',run:c=>c.append(row(tbl([[1,2],[3,4]]),E('span',null,'+'),tbl([[0,1],[1,0]]),E('span',null,'='),tbl([[1,3],[4,4]])))});
+  steps.push({caption:'不合法：A·A 中 A 是 2×3，左邊的行數 3 ≠ 右邊的列數 2，所以 AA 沒有定義。',run:c=>c.append(row(tbl(A),E('span',null,'×'),tbl(A),E('span',null,'→ 無定義'))),});
+  ctx.stepper(steps);
+ }}
+]);
+</script></body></html>

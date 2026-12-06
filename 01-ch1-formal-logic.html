@@ -1,0 +1,440 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 1 形式邏輯 · 離散數學</title><link rel="stylesheet" href="lib/shell.css">
+<style>
+.lg-verdict{font-weight:700;margin:8px 0;}
+.lg-note{color:var(--muted);font-size:14px;margin:6px 0;}
+.lg-row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;}
+.lg-row > *{flex:1 1 260px;min-width:0;}
+.lg-h{margin:18px 0 6px;font-size:16px;}
+.lg-formula{font-family:monospace;font-size:18px;font-weight:700;margin:8px 0;}
+</style></head><body>
+<script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+// ---------- shared helpers (Chapter 1 only) ----------
+var LG={uid:0};
+
+// Venn diagram of two sets P, Q. Regions: B=P∧Q, P=P only, Q=Q only, N=neither.
+LG.venn=function(){
+  var E=Shell.svgEl, id='vn'+(++LG.uid);
+  var W=520,H=300,cP={x:185,y:150,r:105},cQ={x:335,y:150,r:105};
+  function bc(c){return E('circle',{cx:c.x,cy:c.y,r:c.r,fill:'black'});}
+  function mk(n,kids){return E('mask',{id:id+n,maskUnits:'userSpaceOnUse',x:0,y:0,width:W,height:H},
+    E('rect',{x:0,y:0,width:W,height:H,fill:'white'}),kids);}
+  var defs=E('defs',null,mk('nq',bc(cQ)),mk('np',bc(cP)),mk('nn',[bc(cP),bc(cQ)]),
+    E('clipPath',{id:id+'cq'},E('circle',{cx:cQ.x,cy:cQ.y,r:cQ.r})));
+  var shapes={
+    N:E('rect',{x:0,y:0,width:W,height:H,mask:'url(#'+id+'nn)'}),
+    P:E('circle',{cx:cP.x,cy:cP.y,r:cP.r,mask:'url(#'+id+'nq)'}),
+    Q:E('circle',{cx:cQ.x,cy:cQ.y,r:cQ.r,mask:'url(#'+id+'np)'}),
+    B:E('circle',{cx:cP.x,cy:cP.y,r:cP.r,'clip-path':'url(#'+id+'cq)'})};
+  var k;
+  for(k in shapes){shapes[k].style.fill='transparent';}
+  var outl=[E('circle',{cx:cP.x,cy:cP.y,r:cP.r,fill:'none',style:'stroke:var(--ink);stroke-width:2'}),
+            E('circle',{cx:cQ.x,cy:cQ.y,r:cQ.r,fill:'none',style:'stroke:var(--ink);stroke-width:2'})];
+  var lbl=[E('text',{x:cP.x-70,y:cP.y-cP.r-6,'text-anchor':'middle',style:'fill:var(--ink);font-size:20px;font-weight:700'},'P'),
+           E('text',{x:cQ.x+70,y:cQ.y-cQ.r-6,'text-anchor':'middle',style:'fill:var(--ink);font-size:20px;font-weight:700'},'Q')];
+  var svg=Shell.svg(W,H,{},defs,shapes.N,shapes.P,shapes.Q,shapes.B,outl,lbl);
+  return {svg:svg,
+    fill:function(key,color,op){var s=shapes[key];s.style.fill=color||'transparent';s.style.fillOpacity=color?(op==null?0.5:op):0;},
+    shapes:shapes};
+};
+
+// Two-variable connective explorer: Venn + row buttons + truth table (hover row = select region).
+LG.binary=function(stage,ctx,cfg){
+  var rows=[[true,true],[true,false],[false,true],[false,false]];
+  var rowLabel=['P=T, Q=T','P=T, Q=F','P=F, Q=T','P=F, Q=F'];
+  var regKey=['B','P','Q','N'];
+  var st={col:0,sel:0};
+  var venn=LG.venn();
+  var verdict=ctx.el('div',{class:'lg-verdict'});
+  var note=ctx.el('p',{class:'lg-note'});
+  var colBtns=ctx.el('div',{class:'controls'});
+  var rowBtns=ctx.el('div',{class:'controls'});
+  var tblWrap=ctx.el('div');
+  var tt=null;
+  function paint(){
+    var c=cfg.cols[st.col],r,v,p,q;
+    for(r=0;r<4;r++){p=rows[r][0];q=rows[r][1];
+      if(c.fn(p,q)) venn.fill(regKey[r],'var(--accent)',0.45); else venn.fill(regKey[r],null);}
+    venn.fill(regKey[st.sel],'var(--hi)',0.85);
+    p=rows[st.sel][0];q=rows[st.sel][1];v=!!c.fn(p,q);
+    verdict.textContent=c.name+'　在 '+rowLabel[st.sel]+' 時 ＝ '+(v?'T（真）':'F（假）');
+    note.textContent=cfg.note?cfg.note(p,q,v):'';
+    if(tt) tt.highlight(st.sel);
+    Array.prototype.forEach.call(colBtns.querySelectorAll('button'),function(b,i){b.classList.toggle('primary',i===st.col);});
+    Array.prototype.forEach.call(rowBtns.querySelectorAll('button'),function(b,i){b.classList.toggle('primary',i===st.sel);});
+  }
+  cfg.cols.forEach(function(c,i){colBtns.append(ctx.btn(c.name,function(){st.col=i;paint();}));});
+  rowLabel.forEach(function(l,r){rowBtns.append(ctx.btn(l,function(){st.sel=r;paint();}));});
+  tt=ctx.truthTable(tblWrap,{vars:['P','Q'],
+    cols:cfg.cols.map(function(c){return {name:c.name,fn:function(vals){return c.fn(vals[0],vals[1]);}};}),
+    onRow:function(r){st.sel=r;paint();}});
+  stage.append(colBtns,rowBtns,
+    ctx.el('div',{class:'lg-row'},
+      ctx.el('div',null,venn.svg),
+      ctx.el('div',null,verdict,note,tblWrap)));
+  paint();
+};
+
+// Equivalence check: truth table of a and b; verdict if every row matches.
+LG.equiv=function(ctx,title,a,b){
+  var combos=[[true,true],[true,false],[false,true],[false,false]];
+  var same=combos.every(function(x){return !!a.fn(x[0],x[1])===!!b.fn(x[0],x[1]);});
+  var tb=ctx.el('div');
+  ctx.truthTable(tb,{vars:['P','Q'],cols:[
+    {name:a.name,fn:function(v){return a.fn(v[0],v[1]);}},
+    {name:b.name,fn:function(v){return b.fn(v[0],v[1]);}}]});
+  return ctx.el('div',{style:'margin-top:10px'},ctx.el('h4',{class:'lg-h'},title),tb,
+    ctx.el('p',{class:'lg-verdict'},same?'✓ 每一列都相同 → 邏輯等價（≡）':'✗ 有不同列 → 不等價'));
+};
+
+function TF(x){return x?'T':'F';}
+
+Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯', lead:'用符號描述「真」與「假」，並能從前提一步步推出結論。',
+  chips:[{t:'8 個概念'},{t:'入門',c:'c2'}], stats:[{k:'概念數',v:'8'},{k:'涵蓋章節',v:'1-1 ～ 1-4'}],
+  indexHref:'index.html', nextHref:'02-ch2-proofs-number-theory.html', nextTitle:'Chapter 2 證明與數論'},
+[
+{
+  id:'statements-tautology', title:'1-1 陳述句、符號與重言式',
+  desc:[
+    '陳述句（命題）是一個「非真即假」的句子。判斷重點是它有沒有確定的真值，而不是它是否正確。「存在平行宇宙」真假未知，但仍是陳述句；「他是世界上最會彈鋼琴的人」因為「他」沒有指定，無法判定真假，所以不是陳述句。',
+    '陳述句常用大寫字母 P、Q、A、B 表示。用連接詞 ∧（且）、∨（或）、→（蘊含）、↔（等價）、¬（否定）組合，就得到複合命題。複合命題的真值只由各簡單命題的真值與所用的連接詞決定。',
+    '若複合命題在所有真值組合下都為真，稱為重言式（tautology）；都為假則稱為矛盾（contradiction）。判斷方法就是列真值表。符合語法規則的符號串稱為合適公式（well-formed formula，wff）。'
+  ],
+  glossary:[
+    {term:'陳述句（命題）',def:'非真即假的句子。'},
+    {term:'真值',def:'陳述句的真或假（T 或 F）。'},
+    {term:'否定 ¬（記作 P′）',def:'把真值反轉：P 真則 ¬P 假。'},
+    {term:'重言式',def:'所有真值組合下都為真的複合命題。'},
+    {term:'矛盾',def:'所有真值組合下都為假的複合命題。'},
+    {term:'合適公式（wff）',def:'依語法規則正確組成的符號串。'}
+  ],
+  cases:[
+    {title:'日常情境：會議通知', text:['「今天下午有會議，或者我在辦公室」：設 P＝今天下午有會議，Q＝我在辦公室，整句為 P ∨ Q。','只要其中一項成立，這句話就為真；兩項都不成立時才為假。']},
+    {title:'日常情境：天氣的重言式', text:['「今天下雨，或者今天不下雨」：設 P＝今天下雨，整句為 P ∨ ¬P。','無論天氣如何這句都為真，所以它是重言式，不需要任何資訊就能判定為真。']}
+  ],
+  review:[
+    '陳述句：非真即假的句子；有確定的真值才算（真假未知仍可以）。',
+    '五個基本符號：¬（否定）、∧（且）、∨（或）、→（蘊含）、↔（等價）。',
+    '複合命題的真值由簡單命題的真值與連接詞決定；可用真值表逐列計算。',
+    '重言式：所有列皆 T；矛盾：所有列皆 F；其他情況稱為可能的（非重言也非矛盾）。',
+    '否定：真值反轉；複合命題的否定要用 De Morgan 定律與蘊含、等價的否定規則。'
+  ],
+  build:function(stage,ctx){
+    var items=[['5 < 10','是','可以判斷真假（真）'],
+               ['台北是台灣的首都','是','可以判斷（真）'],
+               ['存在平行宇宙','是','真假未知，但必定其一'],
+               ['他是世界上最會彈鋼琴的人','不是','「他」未指定，無法判斷真假']];
+    stage.append(ctx.el('h4',{class:'lg-h'},'① 判斷哪些是陳述句'));
+    items.forEach(function(it){
+      var fb=ctx.el('span',{class:'pill'},'');
+      function judge(g){fb.textContent=(g===it[1]?'✓ 正確':'✗ 不對')+'：'+it[2];}
+      stage.append(ctx.el('div',{class:'controls'},ctx.el('span',{style:'flex:1'},'「'+it[0]+'」'),
+        ctx.btn('是陳述句',function(){judge('是');}),ctx.btn('不是',function(){judge('不是');}),fb));
+    });
+    stage.append(ctx.el('h4',{class:'lg-h'},'② 點選公式，檢查是否為重言式'));
+    var F=[{n:'P ∨ ¬P',fn:function(p){return p||!p;}},
+           {n:'P ∧ ¬P',fn:function(p){return p&&!p;}},
+           {n:'P → Q',fn:function(p,q){return !p||q;}},
+           {n:'(P ∧ Q) → P',fn:function(p,q){return !(p&&q)||p;}}];
+    var canvas=ctx.el('div'), verdict=ctx.el('p',{class:'lg-verdict'});
+    function pick(f){
+      canvas.replaceChildren();
+      ctx.truthTable(canvas,{vars:['P','Q'],cols:[{name:f.n,fn:function(v){return f.fn(v[0],v[1]);}}]});
+      var vals=[[true,true],[true,false],[false,true],[false,false]].map(function(x){return !!f.fn(x[0],x[1]);});
+      var r=vals.every(function(x){return x;})?'重言式（Tautology）：所有列皆 T':
+            vals.every(function(x){return !x;})?'矛盾（Contradiction）：所有列皆 F':'既非重言式也非矛盾';
+      verdict.textContent=f.n+'　→　'+r;
+    }
+    stage.append(ctx.el('div',{class:'controls'},F.map(function(f){return ctx.btn(f.n,function(){pick(f);});})),canvas,verdict);
+    pick(F[0]);
+  }
+},
+{
+  id:'and-or', title:'1-1 且（∧）與或（∨）',
+  desc:[
+    '合取 P ∧ Q（且）只在 P、Q 同時為真時為真，其餘情況為假。在文氏圖上，它是兩圓的交集（P 與 Q 都在圈內）。',
+    '析取 P ∨ Q（或）只在 P、Q 同時為假時為假，其餘情況為真。數學上的「或」是包含性的：兩者都成立時仍為真。',
+    '下方可點選四種真值組合（或把滑鼠移到真值表的列上），觀察 Venn 圖中對應的區域，以及 ∧、∨ 在該區域的結果。'
+  ],
+  glossary:[
+    {term:'合取 ∧',def:'「且」：兩個命題都為真時結果才為真。'},
+    {term:'析取 ∨',def:'「或」（包含性）：至少一個為真時結果為真。'},
+    {term:'真值表',def:'列出所有真值組合與複合命題結果的表格。'},
+    {term:'文氏圖（Venn）',def:'用圓表示命題為真的集合，區域對應真值組合。'}
+  ],
+  cases:[
+    {title:'日常情境：圖書館自習室', text:['進入自習室的條件是「有學生證」且「已預約座位」（∧）：設 P＝有學生證，Q＝已預約。','只有 P、Q 都成立才能進入，缺一不可。']},
+    {title:'日常情境：優惠折扣', text:['結帳時「點餐滿 500 元」或「是會員」即可享有折扣（∨）。','兩個條件都不符合時才沒有折扣；符合任一項，或兩項都符合，都有折扣。']}
+  ],
+  build:function(stage,ctx){
+    LG.binary(stage,ctx,{cols:[
+      {name:'P ∧ Q',fn:function(p,q){return p&&q;}},
+      {name:'P ∨ Q',fn:function(p,q){return p||q;}}],
+      note:function(p,q,v){return v?'此組合下結果為真。':'此組合下結果為假。';}});
+  }
+},
+{
+  id:'implication', title:'1-1 蘊含（→）',
+  desc:[
+    'P → Q 讀作「若 P 則 Q」。它只在「前提 P 為真、結論 Q 為假」時為假；其餘三種情況都為真。',
+    '特別注意：前提為假時，不論結論如何，整個蘊含都為真。這是最容易誤解的地方。在文氏圖上，P → Q 為假的區域只有「在 P 圓內、卻在 Q 圓外」的部分，其他區域都為真。',
+    '下方的 Venn 圖與真值表同步：選擇一種真值組合，即可看到它是否為反例。來源投影片 21–22 的契約例子會在情境中說明這種設定的用途。'
+  ],
+  glossary:[
+    {term:'蘊含 →',def:'「若 P 則 Q」：只有前提真、結論假時為假。'},
+    {term:'前提',def:'蘊含中的 P，「若」之後的條件。'},
+    {term:'結論',def:'蘊含中的 Q，「則」之後的結果。'},
+    {term:'反例',def:'使蘊含為假的真值組合（P 真、Q 假）。'}
+  ],
+  cases:[
+    {title:'日常情境：迪士尼契約', text:['來源投影片 21 的題目文字缺漏，此情境依投影片 22 的解答重建（來源投影片為圖片，此例為教科書內容）。','設 A＝Mike 沒通過離散數學期末考，B＝爸爸帶他去迪士尼。爸爸的承諾是 A → B。','若 Mike 通過考試，則 A 為假，整句為真，爸爸並不負有帶他去的義務。這種寫法正是「聰明的契約」。']},
+    {title:'對照：把條件設成通過', text:['若設 A＝Mike 通過期末考，句子變成 A → B，即「若通過，爸爸就帶他去」。','此時 Mike 通過時 B 就必須為真，爸爸就有義務帶他去。兩種寫法的差別，完全來自前提的設定。']}
+  ],
+  build:function(stage,ctx){
+    LG.binary(stage,ctx,{cols:[
+      {name:'P → Q',fn:function(p,q){return !p||q;}}],
+      note:function(p,q){
+        if(p&&!q) return '反例：前提成立、結論不成立 → 整個蘊含為假（唯一的假情況）。';
+        if(!p) return '前提不成立 → 不論結論如何，整體為真。';
+        return '前提與結論皆成立 → 整體為真。';}});
+  }
+},
+{
+  id:'equivalence-demorgan', title:'1-1 等價（↔）與 De Morgan 定律',
+  desc:[
+    'P ↔ Q 讀作「P 若且唯若 Q」，只在 P、Q 真值相同時為真。',
+    '若兩個複合命題的真值表每一列都相同，稱為邏輯等價，記為 ≡。等價是否定的基礎：否定 ∧ 時要把 ∧ 換成 ∨，並且各自取否定（De Morgan 定律：¬(P∧Q) ≡ ¬P∨¬Q，¬(P∨Q) ≡ ¬P∧¬Q）。',
+    '蘊含與等價的否定：¬(P→Q) ≡ P∧¬Q（蘊含為假就是反例）；¬(P↔Q) ≡ P↔¬Q。下方每一組都用真值表逐列比較，兩欄一致即為等價。'
+  ],
+  glossary:[
+    {term:'等價 ↔ / ≡',def:'兩式真值表完全相同。'},
+    {term:'De Morgan 定律',def:'¬(P∧Q) ≡ ¬P∨¬Q；¬(P∨Q) ≡ ¬P∧¬Q。'},
+    {term:'蘊含的否定',def:'¬(P→Q) ≡ P∧¬Q。'},
+    {term:'等價的否定',def:'¬(P↔Q) ≡ P↔¬Q。'}
+  ],
+  cases:[
+    {title:'日常情境：「不是全部都及格」', text:['老師說：「不是每個人都及格」。設 P(x) 為「x 及格」，句子為 ¬∀x P(x)。','依 De Morgan 規則，它等同「至少一人不及格」，即 ∃x ¬P(x)。兩種說法意思完全相同。']}
+  ],
+  build:function(stage,ctx){
+    stage.append(ctx.el('h4',{class:'lg-h'},'① 等價連接詞 P ↔ Q'));
+    LG.binary(stage,ctx,{cols:[{name:'P ↔ Q',fn:function(p,q){return p===q;}}],
+      note:function(p,q,v){return v?'P 與 Q 真值相同 → 整體為真。':'P 與 Q 真值不同 → 整體為假。';}});
+    stage.append(ctx.el('h4',{class:'lg-h'},'② 逐列驗證等價'));
+    stage.append(LG.equiv(ctx,'De Morgan：¬(P∧Q) 與 ¬P∨¬Q',
+      {name:'¬(P∧Q)',fn:function(p,q){return !(p&&q);}},{name:'¬P∨¬Q',fn:function(p,q){return !p||!q;}}));
+    stage.append(LG.equiv(ctx,'De Morgan：¬(P∨Q) 與 ¬P∧¬Q',
+      {name:'¬(P∨Q)',fn:function(p,q){return !(p||q);}},{name:'¬P∧¬Q',fn:function(p,q){return !p&&!q;}}));
+    stage.append(LG.equiv(ctx,'蘊含的否定：¬(P→Q) 與 P∧¬Q',
+      {name:'¬(P→Q)',fn:function(p,q){return !(!p||q);}},{name:'P∧¬Q',fn:function(p,q){return p&&!q;}}));
+    stage.append(LG.equiv(ctx,'等價的否定：¬(P↔Q) 與 P↔¬Q',
+      {name:'¬(P↔Q)',fn:function(p,q){return !(p===q);}},{name:'P↔¬Q',fn:function(p,q){return p===!q;}}));
+    stage.append(LG.equiv(ctx,'驗證反例：P→Q 與 ¬P∨Q（應為等價）',
+      {name:'P→Q',fn:function(p,q){return !p||q;}},{name:'¬P∨Q',fn:function(p,q){return !p||q;}}));
+  }
+},
+{
+  id:'logic-circuit', title:'邏輯閘與電路（可點選輸入）',
+  desc:[
+    'AND、OR、NOT 三種基本邏輯閘分別對應 ∧、∨、¬。點擊 P、Q 的圓圈切換輸入（T 或 F）；電線變成亮色表示該處為 T，輸出燈泡亮表示整個電路輸出為 T。',
+    '電路的輸出就是一個複合命題。此例為 (P ∧ Q) ∨ ¬Q。下方的 Venn 圖與真值表可以驗證：它與 P ∨ ¬Q 等價（簡化留待第 8 章以布林代數處理）。',
+    '從命題到電路、再從電路回到命題，是第 8 章「布林代數與電路設計」的基礎，因此建議先熟悉本節再進入第 8 章。'
+  ],
+  glossary:[
+    {term:'邏輯閘',def:'實現基本連接詞的電子元件（AND、OR、NOT）。'},
+    {term:'AND 閘',def:'對應 ∧：所有輸入為 T 時輸出為 T。'},
+    {term:'OR 閘',def:'對應 ∨：任一輸入為 T 時輸出為 T。'},
+    {term:'NOT 閘',def:'對應 ¬：輸入反轉輸出。'}
+  ],
+  cases:[
+    {title:'日常情境：樓梯兩地開關', text:['樓下與樓上各有一個開關控制同一盞燈。把兩開關的狀態設為 P、Q，燈的亮滅就是由 P、Q 決定的命題真值。','本章的電路 (P∧Q)∨¬Q 是 AND、OR、NOT 的組合；兩開關控制一盞燈的「任一改變就翻轉」電路則屬於 XOR，留待第 8 章延伸。']}
+  ],
+  build:function(stage,ctx){
+    var E=Shell.svgEl;
+    var st={p:true,q:true};
+    var stroke='stroke:var(--ink);stroke-width:2';
+    function ln(x1,y1,x2,y2){return E('line',{x1:x1,y1:y1,x2:x2,y2:y2,style:'stroke:var(--muted);stroke-width:3'});}
+    var w={pa:ln(60,80,200,110),qa:ln(60,200,200,145),qn:ln(60,200,120,200),na:ln(180,200,320,170),aO:ln(290,127,320,125),oo:ln(410,145,446,145)};
+    var andR=E('rect',{x:200,y:100,width:90,height:55,rx:6,style:'fill:var(--card2);'+stroke});
+    var andT=E('text',{x:245,y:133,'text-anchor':'middle',style:'fill:var(--ink);font-size:16px;font-weight:700'},'AND');
+    var orR=E('rect',{x:320,y:100,width:90,height:90,rx:6,style:'fill:var(--card2);'+stroke});
+    var orT=E('text',{x:365,y:150,'text-anchor':'middle',style:'fill:var(--ink);font-size:16px;font-weight:700'},'OR');
+    var notR=E('rect',{x:120,y:178,width:60,height:44,rx:6,style:'fill:var(--card2);'+stroke});
+    var notT=E('text',{x:150,y:205,'text-anchor':'middle',style:'fill:var(--ink);font-size:16px;font-weight:700'},'NOT');
+    var pIn=E('circle',{cx:40,cy:80,r:20,style:stroke+';cursor:pointer'});
+    var qIn=E('circle',{cx:40,cy:200,r:20,style:stroke+';cursor:pointer'});
+    var pT=E('text',{x:40,y:86,'text-anchor':'middle',style:'fill:var(--ink);font-size:15px;font-weight:700;pointer-events:none'},'T');
+    var qT=E('text',{x:40,y:206,'text-anchor':'middle',style:'fill:var(--ink);font-size:15px;font-weight:700;pointer-events:none'},'T');
+    var pL=E('text',{x:40,y:48,'text-anchor':'middle',style:'fill:var(--ink);font-size:16px;font-weight:700'},'P');
+    var qL=E('text',{x:40,y:245,'text-anchor':'middle',style:'fill:var(--ink);font-size:16px;font-weight:700'},'Q');
+    var bulb=E('circle',{cx:470,cy:145,r:24,style:stroke});
+    var bT=E('text',{x:470,y:151,'text-anchor':'middle',style:'fill:var(--ink);font-size:15px;font-weight:700'},'T');
+    var status=ctx.el('p',{class:'lg-verdict'});
+    function setLine(l,v){l.style.stroke=v?'var(--accent)':'var(--muted)';l.style.strokeWidth=v?'5':'3';}
+    function paint(){
+      var p=st.p,q=st.q,nq=!q,a=p&&q,out=a||nq;
+      setLine(w.pa,p);setLine(w.qa,q);setLine(w.qn,q);setLine(w.na,nq);setLine(w.aO,a);setLine(w.oo,out);
+      pT.textContent=TF(p);qT.textContent=TF(q);
+      pIn.style.fill=p?'var(--accent)':'var(--card2)';qIn.style.fill=q?'var(--accent)':'var(--card2)';
+      bulb.style.fill=out?'var(--hi)':'var(--card2)';bT.textContent=TF(out);
+      status.textContent='P='+TF(p)+'　Q='+TF(q)+'　¬Q='+TF(nq)+'　P∧Q='+TF(a)+'　輸出 (P∧Q)∨¬Q = '+TF(out);
+    }
+    pIn.addEventListener('click',function(){st.p=!st.p;paint();});
+    qIn.addEventListener('click',function(){st.q=!st.q;paint();});
+    var svg=Shell.svg(520,250,{},w.pa,w.qa,w.qn,w.na,w.aO,w.oo,andR,andT,orR,orT,notR,notT,pIn,qIn,pT,qT,pL,qL,bulb,bT);
+    stage.append(ctx.el('p',{class:'lg-note'},'點擊左側 P、Q 的圓圈切換輸入。'),svg,status);
+    paint();
+    stage.append(ctx.el('h4',{class:'lg-h'},'同一個輸出的 Venn 與真值表'));
+    LG.binary(stage,ctx,{cols:[
+      {name:'輸出 (P∧Q)∨¬Q',fn:function(p,q){return (p&&q)||!q;}},
+      {name:'P∧Q',fn:function(p,q){return p&&q;}},
+      {name:'¬Q',fn:function(p,q){return !q;}}]});
+  }
+},
+{
+  id:'quantifiers', title:'1-3 全稱（∀）與存在（∃）量化',
+  desc:[
+    '∀x P(x) 讀作「對所有 x，P(x) 成立」；∃x P(x) 讀作「存在某個 x，使 P(x) 成立」。P(x) 稱為述詞（predicate），x 可取值的範圍稱為論域（domain）。',
+    '全稱量化只有在論域中「每一個」都成立時才為真；存在量化只要「有一個」成立就為真。論域為空時，∀ 為真、∃ 為假（教科書的慣例）。',
+    '否定時量化詞會互換：¬∀x P(x) ≡ ∃x ¬P(x)，¬∃x P(x) ≡ ∀x ¬P(x)。下方可點選每位同學的及格狀態，觀察各式真值如何變化。'
+  ],
+  glossary:[
+    {term:'全稱量化詞 ∀',def:'「對所有」：每個個體都成立。'},
+    {term:'存在量化詞 ∃',def:'「存在某個」：至少一個個體成立。'},
+    {term:'述詞 P(x)',def:'含有變數 x、其真假取決於 x 的敘述。'},
+    {term:'論域',def:'變數 x 可以取值的全體。'},
+    {term:'自由變數',def:'沒有被任何量化詞約束的變數。'}
+  ],
+  cases:[
+    {title:'日常情境：班上期末考', text:['班上 6 位同學，P(x)：x 通過期末考。「全班都及格」為 ∀x P(x)；「至少一人及格」為 ∃x P(x)。','點選名字即可切換及格狀態，觀察只要有一人不及格，「全班都及格」就變為假。']}
+  ],
+  build:function(stage,ctx){
+    var names=['小明','小華','小美','阿強','小玲','大維'];
+    var p=[true,true,false,true,true,true];
+    var grid=ctx.el('div',{class:'controls'}), tbl=ctx.el('div');
+    function paint(){
+      grid.replaceChildren.apply(grid,names.map(function(n,i){
+        return ctx.btn(n+'：'+(p[i]?'✓ 及格':'✗ 不及格'),function(){p[i]=!p[i];paint();},p[i]?'primary':'');}));
+      var all=p.every(function(x){return x;}), any=p.some(function(x){return x;});
+      var rows=[['∀x P(x)','全班都及格',all],['∃x P(x)','至少一人及格',any],
+                ['∀x ¬P(x)','全班都不及格',p.every(function(x){return !x;})],
+                ['∃x ¬P(x)','至少一人不及格',p.some(function(x){return !x;})],
+                ['¬∀x P(x)','不是全班都及格',!all]];
+      tbl.replaceChildren(ctx.el('table',{class:'tbl'},
+        ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'式子'),ctx.el('th',null,'白話'),ctx.el('th',null,'真值'))),
+        ctx.el('tbody',null,rows.map(function(r){return ctx.el('tr',{class:r[2]?'hi':''},
+          ctx.el('td',null,r[0]),ctx.el('td',null,r[1]),ctx.el('td',null,r[2]?'T':'F'));}))));
+    }
+    stage.append(grid,tbl,ctx.el('p',{class:'lg-note'},'注意：若論域為空，∀x P(x) 為真、∃x P(x) 為假。'));
+    paint();
+  }
+},
+{
+  id:'predicate-translation', title:'1-3 述詞與翻譯（英文句 → 述詞邏輯）',
+  desc:[
+    '翻譯的步驟：先定義述詞（如 J(x)：x 是 John），再把句子中的「所有」「有些」「只有」轉成 ∀、∃，並配上蘊含 → 或且 ∧。',
+    '「所有 A 都是 B」用 ∀x(A(x) → B(x))；「有些 A 是 B」用 ∃x(A(x) ∧ B(x))；「只有 A 是 B」用 ∀x(B(x) → A(x))。∀ 常搭配 →，∃ 常搭配 ∧，這是最常見的錯誤來源。',
+    '「只有」最容易出錯：「只有 John 愛 Mary」的意思是「愛 Mary 的人一定是 John」。下方可逐例檢視翻譯與白話意思，並核對三題練習的參考寫法。'
+  ],
+  table:{caption:'翻譯樣板', head:['中文句型','符號','白話'], rows:[
+    ['所有 A 都是 B','∀x(A(x) → B(x))','任何 A 都是 B'],
+    ['有些 A 是 B','∃x(A(x) ∧ B(x))','至少一個東西同時是 A 與 B'],
+    ['只有 A 是 B','∀x(B(x) → A(x))','若是 B 就一定是 A']], hi:[]},
+  glossary:[
+    {term:'述詞',def:'含有變數、描述性質或關係的敘述，如 D(x)：x 是狗。'},
+    {term:'翻譯',def:'把自然語言句子改寫成符號邏輯式。'},
+    {term:'量化詞',def:'∀ 與 ∃，用來說明變數的範圍。'},
+    {term:'論域',def:'述詞中變數所指的對象範圍。'}
+  ],
+  cases:[
+    {title:'日常情境：寵物店的分類', text:['「所有狗都追兔子」：D(x)：x 是狗，R(x)：x 是兔子，C(x,y)：x 追 y。','譯為 ∀x∀y[(D(x) ∧ R(y)) → C(x,y)]：任一隻狗追任一隻兔子。若只說「有些狗追所有兔子」，則需用 ∃x 把一隻特定的狗抓出來。']}
+  ],
+  build:function(stage,ctx){
+    var EX=[
+      {t:'例 1-3-1',s:'John loves only Mary.',def:'J(x)：x 是 John；M(x)：x 是 Mary；L(x,y)：x 愛 y',
+       f:'∀x∀y[(J(x) ∧ L(x,y)) → M(y)]',m:'若有任何東西是 John 所愛的，那東西一定是 Mary。'},
+      {t:'例 1-3-2',s:'Only John loves Mary.',def:'J(x)、M(x)、L(x,y) 同上',
+       f:'∀x∀y[(M(y) ∧ L(x,y)) → J(x)]',m:'對任何人，若他愛 Mary，則他一定是 John。'},
+      {t:'例 1-3-3',s:'All dogs chase all rabbits.',def:'D(x)：x 是狗；R(x)：x 是兔子；C(x,y)：x 追 y',
+       f:'∀x∀y[(D(x) ∧ R(y)) → C(x,y)]',m:'任一隻狗都追任一隻兔子。'},
+      {t:'例 1-3-4',s:'Some dogs chase all rabbits.',def:'D(x)、R(x)、C(x,y) 同上',
+       f:'∃x[D(x) ∧ ∀y(R(y) → C(x,y))]',m:'存在一隻狗，它追所有兔子。'},
+      {t:'例 1-3-5',s:'Only dogs chase rabbits.',def:'D(x)、R(x)、C(x,y) 同上',
+       f:'∀x∀y[(R(y) ∧ C(x,y)) → D(x)]',m:'若某東西在追兔子，那它一定是狗。'},
+      {t:'練習 1',s:'Some vegetable is sweeter than all fruits.',def:'F(x)：x 是水果；V(x)：x 是蔬菜；S(x,y)：x 比 y 甜',
+       f:'∃x[V(x) ∧ ∀y(F(y) → S(x,y))]',m:'存在一種蔬菜，比所有水果都甜。（參考解答）'},
+      {t:'練習 2',s:'Every fruit is sweeter than all vegetables.',def:'F(x)、V(x)、S(x,y) 同上',
+       f:'∀x[F(x) → ∀y(V(y) → S(x,y))]',m:'每一種水果，都比所有蔬菜甜。（參考解答）'},
+      {t:'練習 3',s:'Only fruits are sweeter than vegetables.',def:'F(x)、V(x)、S(x,y) 同上',
+       f:'∀x[∃y(V(y) ∧ S(x,y)) → F(x)]',m:'若某東西比某種蔬菜甜，它一定是水果。（參考解答）'}
+    ];
+    var panel=ctx.el('div',{class:'case'}), btns=ctx.el('div',{class:'controls'});
+    function show(i){
+      var e=EX[i];
+      panel.replaceChildren(ctx.el('div',{class:'ct'},e.t),
+        ctx.el('p',null,'原句：'+e.s),
+        ctx.el('p',null,'述詞：'+e.def),
+        ctx.el('p',{class:'lg-formula'},e.f),
+        ctx.el('p',null,'白話：'+e.m));
+      Array.prototype.forEach.call(btns.querySelectorAll('button'),function(b,k){b.classList.toggle('primary',k===i);});
+    }
+    btns.replaceChildren.apply(btns,EX.map(function(e,i){return ctx.btn(e.t,function(){show(i);});}));
+    stage.append(btns,panel);
+    show(0);
+  }
+},
+{
+  id:'valid-argument-derivation', title:'1-2、1-4 有效論證與推導',
+  desc:[
+    '論證由前提與結論組成。若所有前提為真時結論必然為真，論證即為有效（valid）。推導時，每一步都要引用一條推導規則，並且規則只能單向使用（不能反過來用）。',
+    '述詞邏輯新增四條量詞規則：UI（全稱實例化）、EI（存在實例化）、UG（全稱概括）、EG（存在概括）。限制：EI 必須先於 UI，且 EI 要使用新的常數名稱；UG 只能用於任意的（未受任何假設限制的）常數。',
+    '示範：「有些植物是花；所有花都聞起來香甜；因此有些植物聞起來香甜」是有效論證。下方逐步推導，每一行的理由欄都寫明使用的規則。演繹法（Deduction Method）則是：要證明 A → B，可假設 A 為真、推出 B，再下結論 A → B。（來源投影片為圖片，推導規則表為教科書內容）'
+  ],
+  table:{caption:'推導規則（教科書內容）', head:['規則','形式（前提 ⊢ 結論）','白話'], rows:[
+    ['Simplification (Simp)','P∧Q ⊢ P','合取中任一項可單獨取出'],
+    ['Conjunction (Conj)','P, Q ⊢ P∧Q','兩個已知為真的式子可合併'],
+    ['Addition (Add)','P ⊢ P∨Q','已知 P 真，可加入任何 Q'],
+    ['Modus Ponens (MP)','P, P→Q ⊢ Q','肯定前件'],
+    ['Modus Tollens (MT)','¬Q, P→Q ⊢ ¬P','否定後件'],
+    ['Hypothetical Syllogism (HS)','P→Q, Q→R ⊢ P→R','蘊含可以傳遞'],
+    ['Disjunctive Syllogism (DS)','P∨Q, ¬P ⊢ Q','排除法'],
+    ['Universal Instantiation (UI)','∀x P(x) ⊢ P(c)','全稱 → 套用到任一個體'],
+    ['Existential Instantiation (EI)','∃x P(x) ⊢ P(c)，c 為新常數','存在 → 給某個體一個新名字'],
+    ['Universal Generalization (UG)','P(c) ⊢ ∀x P(x)，c 須為任意','對任意個體都成立 → 全稱'],
+    ['Existential Generalization (EG)','P(c) ⊢ ∃x P(x)','某個體成立 → 存在']], hi:[7,8,9,10]},
+  glossary:[
+    {term:'論證',def:'由前提與結論組成的推理。'},
+    {term:'有效論證',def:'前提全真時，結論必然為真。'},
+    {term:'推導規則',def:'允許從已知式子得到新式子的合法步驟。'},
+    {term:'實例化',def:'把 ∀ 或 ∃ 的變數換成某個具體常數。'},
+    {term:'概括',def:'由具體個體的性質推得 ∀ 或 ∃ 的結論。'}
+  ],
+  cases:[
+    {title:'日常情境：外送推理', text:['前提一：「若下雨，外送會延遲」（P→Q）；前提二：「現在下雨」（P）。','由 MP（肯定前件）可得結論「外送會延遲」（Q）。兩個前提都真，結論必然為真，所以這是有效論證。']}
+  ],
+  build:function(stage,ctx){
+    var L=[
+      {n:1,f:'∃x(Pl(x) ∧ F(x))',why:'前提（有些植物是花）'},
+      {n:2,f:'∀x(F(x) → S(x))',why:'前提（所有花都聞起來香甜）'},
+      {n:3,f:'Pl(a) ∧ F(a)',why:'EI，由 1（a 為新常數）'},
+      {n:4,f:'F(a) → S(a)',why:'UI，由 2'},
+      {n:5,f:'F(a)',why:'Simp，由 3'},
+      {n:6,f:'S(a)',why:'MP，由 4、5'},
+      {n:7,f:'Pl(a)',why:'Simp，由 3'},
+      {n:8,f:'Pl(a) ∧ S(a)',why:'Conj，由 7、6'},
+      {n:9,f:'∃x(Pl(x) ∧ S(x))',why:'EG，由 8（即結論）'}
+    ];
+    var steps=L.map(function(ln,i){
+      return {caption:'第 '+ln.n+' 行：'+ln.f+'　—　'+ln.why,
+        run:function(canvas){
+          canvas.append(ctx.el('table',{class:'tbl'},
+            ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'行'),ctx.el('th',null,'敘述'),ctx.el('th',null,'理由'))),
+            ctx.el('tbody',null,L.slice(0,i+1).map(function(x){return ctx.el('tr',{class:x.n===i+1?'hi':''},
+              ctx.el('td',null,String(x.n)),ctx.el('td',null,x.f),ctx.el('td',null,x.why));}))));
+        }};
+    });
+    ctx.stepper(steps);
+  }
+}
+]);
+</script></body></html>

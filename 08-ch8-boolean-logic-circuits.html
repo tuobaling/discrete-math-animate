@@ -1,0 +1,549 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chapter 8 布林代數與邏輯電路 · 離散數學</title><link rel="stylesheet" href="lib/shell.css"></head><body>
+<script src="lib/vendor/cytoscape.min.js"></script><script src="lib/vendor/d3.min.js"></script><script src="lib/nav.js"></script><script src="lib/shell.js"></script>
+<script>
+const SV=(t,a,...k)=>Shell.svgEl(t,a,...k);
+const LG={};
+const GATE={
+  and:{shape:'M0 0 H34 A30 30 0 0 1 34 60 H0 Z',ins:[[0,15],[0,45]],out:[64,30]},
+  or:{shape:'M0 0 Q28 30 0 60 Q52 60 80 30 Q52 0 0 0 Z',ins:[[5,15],[5,45]],out:[80,30]},
+  xor:{shape:'M0 0 Q28 30 0 60 Q52 60 80 30 Q52 0 0 0 Z',extra:'M-8 0 Q20 30 -8 60',ins:[[5,15],[5,45]],out:[80,30]},
+  not:{shape:'M0 0 L58 30 L0 60 Z',bubble:true,ins:[[0,30]],out:[68,30]}
+};
+// Draws a logic gate symbol at (x,y). Returns {g, ins:[[x,y]...], out:[x,y]} in svg coordinates.
+LG.gate=function(type,x,y){
+  const d=GATE[type];
+  const g=SV('g',{transform:`translate(${x},${y})`});
+  if(d.extra) g.append(SV('path',{d:d.extra,style:'fill:none;stroke:var(--ink);stroke-width:2'}));
+  g.append(SV('path',{d:d.shape,style:'fill:var(--card2);stroke:var(--ink);stroke-width:2'}));
+  if(d.bubble) g.append(SV('circle',{cx:63,cy:30,r:5,style:'fill:var(--card2);stroke:var(--ink);stroke-width:2'}));
+  if(type!=='not') g.append(SV('text',{x:32,y:35,'text-anchor':'middle',style:'fill:var(--ink);font:600 11px monospace'},type.toUpperCase()));
+  return {g,ins:d.ins.map(p=>[x+p[0],y+p[1]]),out:[x+d.out[0],y+d.out[1]]};
+};
+// Wire (polyline) through points; colored by signal value.
+LG.wire=function(pts,on){
+  return SV('polyline',{points:pts.map(p=>p.join(',')).join(' '),style:`fill:none;stroke:${on?'var(--accent)':'var(--muted)'};stroke-width:${on?3:2}`});
+};
+// Output lamp at (x,y) showing 1/0 with label above.
+LG.lamp=function(x,y,v,label){
+  const g=SV('g',{transform:`translate(${x},${y})`});
+  g.append(SV('circle',{r:13,style:`fill:${v?'var(--ok)':'var(--card2)'};stroke:var(--ink);stroke-width:2`}));
+  g.append(SV('text',{y:5,'text-anchor':'middle',style:'fill:var(--ink);font:700 13px monospace'},v?'1':'0'));
+  g.append(SV('text',{y:-19,'text-anchor':'middle',style:'fill:var(--ink);font:600 12px monospace'},label));
+  return g;
+};
+// Clickable input node (toggles 0/1 when clicked; caller attaches the click handler).
+LG.input=function(x,y,label,v){
+  const g=SV('g',{transform:`translate(${x},${y})`,class:'hit'});
+  g.style.cursor='pointer';
+  g.append(SV('circle',{r:14,style:`fill:${v?'var(--accent)':'var(--card2)'};stroke:var(--ink);stroke-width:2`}));
+  g.append(SV('text',{y:5,'text-anchor':'middle',style:`fill:${v?'var(--card)':'var(--ink)'};font:700 13px monospace`},v?'1':'0'));
+  g.append(SV('text',{x:0,y:-20,'text-anchor':'middle',style:'fill:var(--ink);font:600 12px monospace'},label));
+  return g;
+};
+// Venn diagram of P,Q. fn(inP,inQ)->bool decides which regions are shaded (drawn as 8px cells).
+LG.venn=function(fn,mark){
+  const W=320,H=200,c=8,P={x:115,y:100,r:72},Q={x:205,y:100,r:72};
+  const kids=[SV('rect',{x:0,y:0,width:W,height:H,style:'fill:var(--card);stroke:var(--border);stroke-width:2'})];
+  for(let y=0;y<H;y+=c) for(let x=0;x<W;x+=c){
+    const cx=x+c/2,cy=y+c/2;
+    const inP=(cx-P.x)**2+(cy-P.y)**2<P.r*P.r;
+    const inQ=(cx-Q.x)**2+(cy-Q.y)**2<Q.r*Q.r;
+    if(fn(inP,inQ)) kids.push(SV('rect',{x,y,width:c,height:c,style:'fill:var(--accent);opacity:.5'}));
+  }
+  kids.push(SV('circle',{cx:P.x,cy:P.y,r:P.r,style:'fill:none;stroke:var(--ink);stroke-width:2'}));
+  kids.push(SV('circle',{cx:Q.x,cy:Q.y,r:Q.r,style:'fill:none;stroke:var(--ink);stroke-width:2'}));
+  kids.push(SV('text',{x:48,y:24,style:'fill:var(--ink);font:700 15px monospace'},'P'));
+  kids.push(SV('text',{x:262,y:24,style:'fill:var(--ink);font:700 15px monospace'},'Q'));
+  kids.push(SV('text',{x:8,y:192,style:'fill:var(--muted);font:600 12px monospace'},'U'));
+  if(mark) kids.push(SV('circle',{cx:mark[0],cy:mark[1],r:7,style:'fill:var(--hi);stroke:var(--ink);stroke-width:2'}));
+  return Shell.svg(W,H,{},kids);
+};
+// Venn marker position for input pair (p,q).
+LG.mark=(p,q)=>p&&q?[160,100]:p?[75,100]:q?[245,100]:[20,30];
+
+Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title:'布林代數與邏輯電路',
+  lead:'從 {0,1} 上的布林代數出發，用邏輯閘搭出電路，再由真值表、卡諾圖化簡，最後組成加法器。',
+  chips:[{t:'8 個概念'},{t:'進階',c:'c2'},{t:'需先修 Ch1 命題邏輯',c:'c3'}],
+  stats:[{k:'概念數',v:'8'},{k:'章節',v:'8'}],
+  indexHref:'index.html', prevHref:'07-ch7-digraphs-shortest-path.html', prevTitle:'Chapter 7 有向圖與最短路徑',
+  nextHref:'09-ch9-infinite-sets.html', nextTitle:'Chapter 9 無窮集合與基數'},[
+{id:'boolean-identities', title:'布林代數的基本定律',
+ desc:[
+  '布林代數（Boolean algebra）是變數只取真值的代數：真記為 1、假記為 0，定義域與對應域都是 {0,1}。它的主要運算不是一般的加減乘除，而是合取 ∧（且）、析取 ∨（或）與否定 ¬（非）。',
+  '要特別注意 1 + 1 = 1：在布林代數裡，「真或真」仍然是真。因此一般代數的直覺不能直接套用，例如 x ∨ x = x（冪等律），而不是 2x。',
+  '布林代數滿足一組定律（交換、結合、分配、恆等、補數、冪等、支配、吸收、De Morgan、雙重否定）。有了這些定律，就能像代數一樣化簡邏輯式，不必每次都列真值表。下方動畫以真值表逐條驗證幾個常用定律，每一列的左式與右式都相等，代表兩式等價。來源投影片的定義與例題為圖片，此處的定律表與驗證例為教科書內容。'
+ ],
+ glossary:[
+  {term:'布林代數',def:'變數只取 0 或 1（真或假）、運算為 ∧、∨、¬ 的代數系統。'},
+  {term:'合取 ∧',def:'兩者皆為真時結果為真，對應「且」。'},
+  {term:'析取 ∨',def:'兩者至少一個為真時結果為真，對應「或」。'},
+  {term:'否定 ¬',def:'把真值反過來，對應「非」。'},
+  {term:'補數',def:'P 的補數是 ¬P；P ∨ ¬P = 1，P ∧ ¬P = 0。'},
+  {term:'De Morgan 定律',def:'¬(P ∧ Q) = ¬P ∨ ¬Q，且 ¬(P ∨ Q) = ¬P ∧ ¬Q：否定會把 ∧ 與 ∨ 互換。'}
+ ],
+ cases:[{title:'日常情境：網購運費規則',text:[
+   '網購規則寫著：「未滿 1000 元，而且不是會員」的訂單要加收運費。令 A 表示「滿 1000 元」、B 表示「是會員」，加收運費的條件是 ¬A ∧ ¬B。',
+   '運用 De Morgan 定律，¬A ∧ ¬B = ¬(A ∨ B)，意思是「既不滿 1000 元也不是會員」等於「不滿足（滿 1000 或 會員）之一」。兩種寫法在真值表上完全相同，但後者只需要一次否定，更適合化簡電路。'
+ ]}],
+ table:{caption:'布林代數的基本定律', head:['定律','布林表示式'], rows:[
+   ['交換律','P ∧ Q = Q ∧ P ； P ∨ Q = Q ∨ P'],
+   ['結合律','(P ∧ Q) ∧ R = P ∧ (Q ∧ R) ； (P ∨ Q) ∨ R = P ∨ (Q ∨ R)'],
+   ['分配律','P ∧ (Q ∨ R) = (P ∧ Q) ∨ (P ∧ R) ； P ∨ (Q ∧ R) = (P ∨ Q) ∧ (P ∨ R)'],
+   ['恆等律','P ∧ 1 = P ； P ∨ 0 = P'],
+   ['補數律','P ∧ ¬P = 0 ； P ∨ ¬P = 1'],
+   ['冪等律','P ∧ P = P ； P ∨ P = P'],
+   ['支配律','P ∧ 0 = 0 ； P ∨ 1 = 1'],
+   ['吸收律','P ∨ (P ∧ Q) = P ； P ∧ (P ∨ Q) = P'],
+   ['De Morgan','¬(P ∧ Q) = ¬P ∨ ¬Q ； ¬(P ∨ Q) = ¬P ∧ ¬Q'],
+   ['雙重否定','¬¬P = P']
+ ]},
+ build(stage,ctx){
+   const laws=[
+     {n:'交換律', txt:'P ∧ Q = Q ∧ P', vars:['P','Q'], L:v=>v[0]&&v[1], R:v=>v[1]&&v[0]},
+     {n:'分配律', txt:'P ∧ (Q ∨ R) = (P ∧ Q) ∨ (P ∧ R)', vars:['P','Q','R'], L:v=>v[0]&&(v[1]||v[2]), R:v=>(v[0]&&v[1])||(v[0]&&v[2])},
+     {n:'De Morgan', txt:'¬(P ∧ Q) = ¬P ∨ ¬Q', vars:['P','Q'], L:v=>!(v[0]&&v[1]), R:v=>!v[0]||!v[1]},
+     {n:'吸收律', txt:'P ∨ (P ∧ Q) = P', vars:['P','Q'], L:v=>v[0]||(v[0]&&v[1]), R:v=>v[0]},
+     {n:'補數律', txt:'P ∨ ¬P = 1', vars:['P'], L:v=>v[0]||!v[0], R:()=>true}
+   ];
+   ctx.stepper(laws.map(k=>({caption:k.n+'：'+k.txt+'（每列「相等」欄皆為 T 即成立）', run(canvas){
+     ctx.truthTable(canvas,{vars:k.vars,cols:[
+       {name:'左式',fn:k.L},{name:'右式',fn:k.R},{name:'相等',fn:v=>!!k.L(v)===!!k.R(v)}]});
+   }})));
+ }
+},
+
+{id:'gates-and-or-not', title:'邏輯閘：AND、OR、NOT',
+ desc:[
+  '邏輯閘（logic gate）是電路中實作布林運算的基本元件。AND 閘（∧）只有兩個輸入都是 1 時輸出 1；OR 閘（∨）只要有一個輸入是 1 就輸出 1；NOT 閘（¬，又稱反相器 inverter）把輸入反過來。',
+  '每一個閘都可以用文氏圖（Venn diagram）理解：圓 P 代表「P 為 1」的集合，圓 Q 代表「Q 為 1」的集合，有色區域就是輸出為 1 的情況。AND 是兩圓的交集，OR 是兩圓的聯集，NOT 是圓的補集。點擊 P、Q 的開關，會看到輸入點在文氏圖中的位置，以及輸出燈泡是否亮起。',
+  '來源投影片的閘符號與說明為圖片或僅有標題，此處的閘符號、真值表與文氏圖對應為教科書內容。'
+ ],
+ glossary:[
+  {term:'邏輯閘',def:'實作一個布林運算的電路元件，例如 AND、OR、NOT。'},
+  {term:'AND 閘（∧）',def:'所有輸入皆為 1 時輸出 1，又稱及閘。'},
+  {term:'OR 閘（∨）',def:'任一輸入為 1 時輸出 1，又稱或閘。'},
+  {term:'NOT 閘（¬）',def:'輸出與輸入相反，又稱反相器（inverter）。'},
+  {term:'文氏圖',def:'用圓形區域表示集合與集合運算的圖形；交集、聯集、補集都可以直接看出。'}
+ ],
+ cases:[{title:'日常情境：宿舍門禁的開門條件',text:[
+   '門禁系統只有在「刷卡 且 門禁已解除」時才開門，設 P = 刷卡、Q = 門禁解除，開門 = P ∧ Q（AND 閘）。只要其中一個條件不成立，門就不會開。',
+   '若系統要「刷卡 或 按鈕」都能開門，就是 P ∨ Q（OR 閘）；若要「非黑名單」才准進，就是 ¬P（NOT 閘）。三種閘組合起來，就能描述大部分的門禁規則。'
+ ]}],
+ build(stage,ctx){
+   const st={p:1,q:0};
+   const gates=[
+     {name:'AND ∧', type:'and', two:true, cap:'AND 閘：只有 P 與 Q 都是 1 時，輸出才是 1。文氏圖上是 P 與 Q 的交集（有色區）。', f:(a,b)=>a&&b, region:(a,b)=>a&&b},
+     {name:'OR ∨', type:'or', two:true, cap:'OR 閘：P 或 Q 任一為 1，輸出就是 1。文氏圖上是 P 與 Q 的聯集（有色區）。', f:(a,b)=>a||b, region:(a,b)=>a||b},
+     {name:'NOT ¬', type:'not', two:false, cap:'NOT 閘：輸出是輸入的反相。文氏圖上是圓 P 的補集（圓外有色區）。', f:(a)=>!a, region:(a,b)=>!a}
+   ];
+   ctx.stepper(gates.map(g=>({caption:g.cap, run(canvas){
+     const render=()=>{
+       canvas.innerHTML='';
+       const p=!!st.p, q=g.two?!!st.q:false;
+       const out=g.two?g.f(p,q):g.f(p);
+       const mark=LG.mark(p,q);
+       const venn=LG.venn(g.region,mark);
+       // gate circuit svg
+       const gs=ctx.svg(330,130,{});
+       const ysrc=g.two?[35,85]:[60];
+       const gate=LG.gate(g.type,110,g.two?20:30);
+       const ins=gate.ins;
+       const sigs=g.two?[p,q]:[p];
+       gs.append(gate.g);
+       ins.forEach((pt,i)=>{ gs.append(LG.wire([[34,ysrc[i]],[60,ysrc[i]],[60,pt[1]],pt],sigs[i])); });
+       gs.append(LG.wire([gate.out,[236,gate.out[1]]],out));
+       gs.append(LG.lamp(252,gate.out[1],out,'輸出'));
+       const pIn=LG.input(20,ysrc[0],'P',p); pIn.addEventListener('click',()=>{st.p^=1;render();});
+       gs.append(pIn);
+       if(g.two){const qIn=LG.input(20,85,'Q',q); qIn.addEventListener('click',()=>{st.q^=1;render();}); gs.append(qIn);}
+       const row=ctx.el('div',{style:'display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:center'},
+         ctx.el('div',{style:'flex:1 1 300px'},venn),
+         ctx.el('div',{style:'flex:1 1 300px'},gs));
+       canvas.append(row);
+       canvas.append(ctx.el('div',{style:'margin-top:10px;font:600 13px monospace;color:var(--muted)'},
+         '點擊電路圖左側的 P'+(g.two?' / Q':'')+' 切換輸入；目前輸出 = '+(out?'1':'0')));
+       ctx.truthTable(canvas,{vars:g.two?['P','Q']:['P'],cols:[{name:g.name,fn:v=>g.f(v[0],g.two?v[1]:false)}]});
+     };
+     render();
+   }})));
+ }
+},
+
+{id:'logic-network-expression', title:'邏輯網路與布林表示式',
+ desc:[
+  '邏輯網路（logic network）是把多個邏輯閘用導線接起來的電路。每一個布林表示式都對應一個邏輯網路：變數是輸入端，運算符號是閘，最後的運算結果從輸出端輸出。反過來，任何邏輯網路也能讀出它的布林表示式。',
+  '例如 f(x, y, z) = (x ∧ ¬y) ∨ z：先把 y 經過 NOT 閘得到 ¬y，再與 x 經過 AND 閘得到 x ∧ ¬y，最後與 z 經過 OR 閘得到輸出。畫電路時要依照運算的先後順序，由輸入往輸出一層一層加上閘。',
+  '下方動畫分三步建出這個網路，每一步都會更新真值表的中間欄位；點擊輸入端可以切換 x、y、z 的值，觀察電流（1）如何沿導線流到輸出。來源投影片的例題 8-2-1 至 8-2-4 為圖片，此處的網路與表示式為教科書內容。'
+ ],
+ glossary:[
+  {term:'邏輯網路',def:'由邏輯閘與導線組成的電路，每個閘代表一個布林運算。'},
+  {term:'布林表示式',def:'由變數、∧、∨、¬ 與括號組成的式子，可以描述電路的輸出。'},
+  {term:'輸入 / 輸出端',def:'電路接收變數值的端點與產生結果的端點。'},
+  {term:'真值表',def:'列出所有輸入組合與對應輸出的表格，用來驗證電路是否正確。'}
+ ],
+ cases:[{title:'日常情境：捷運閘門的開啟條件',text:[
+   '假設捷運閘門的規則是：「票卡有效 且 不是黑名單卡」，或是「站務人員按下開門鍵」才會打開。令 x = 票卡有效、y = 黑名單、z = 站務開門，規則就是 (x ∧ ¬y) ∨ z。',
+   '把它畫成網路後，任何一組 x、y、z 的狀態都能在真值表中查到閘門是否開啟，這正是工程師用來檢查閘門規則的方法。'
+ ]}],
+ build(stage,ctx){
+   const st={x:1,y:0,z:0};
+   const draw=(canvas,level)=>{
+     canvas.innerHTML='';
+     const x=st.x,y=st.y,z=st.z;
+     const ny=!y, a=x&&ny, f=a||z;
+     const svg=ctx.svg(480,220,{});
+     const X=LG.input(30,50,'x',x), Y=LG.input(30,110,'y',y), Z=LG.input(30,170,'z',z);
+     X.addEventListener('click',()=>{st.x^=1;draw(canvas,level);});
+     Y.addEventListener('click',()=>{st.y^=1;draw(canvas,level);});
+     Z.addEventListener('click',()=>{st.z^=1;draw(canvas,level);});
+     // Level 1: NOT gate on y
+     const nG=LG.gate('not',110,100);
+     svg.append(LG.wire([[44,110],[80,110],[80,nG.ins[0][1]],nG.ins[0]],y));
+     svg.append(nG.g);
+     if(level>=2){
+       const aG=LG.gate('and',200,40);
+       svg.append(LG.wire([[44,50],[120,50],[120,aG.ins[0][1]],aG.ins[0]],x));
+       svg.append(LG.wire([nG.out,[190,nG.out[1]],[190,aG.ins[1][1]],aG.ins[1]],ny));
+       svg.append(aG.g);
+       svg.append(LG.wire([aG.out,[285,aG.out[1]],[285,125],[305,125]],a));
+     }
+     if(level>=3){
+       const oG=LG.gate('or',300,110);
+       svg.append(LG.wire([[44,170],[260,170],[260,oG.ins[1][1]],oG.ins[1]],z));
+       svg.append(oG.g);
+       svg.append(LG.wire([oG.out,[427,oG.out[1]]],f));
+       svg.append(LG.lamp(440,oG.out[1],f,'f'));
+     }
+     svg.append(X,Y,Z);
+     canvas.append(svg);
+     const cols=[{name:'¬y',fn:v=>!v[1]}];
+     if(level>=2) cols.push({name:'x ∧ ¬y',fn:v=>v[0]&&!v[1]});
+     if(level>=3) cols.push({name:'f = (x ∧ ¬y) ∨ z',fn:v=>(v[0]&&!v[1])||v[2]});
+     canvas.append(ctx.el('div',{style:'margin-top:8px;font:600 13px monospace;color:var(--muted)'},'點擊 x、y、z 切換輸入；目前 f = '+(f?'1':'0')));
+     ctx.truthTable(canvas,{vars:['x','y','z'],cols});
+   };
+   ctx.stepper([
+     {caption:'第 1 步：y 先經過 NOT 閘得到 ¬y（反相）。', run(canvas){draw(canvas,1);}},
+     {caption:'第 2 步：x 與 ¬y 經過 AND 閘，得到 x ∧ ¬y。', run(canvas){draw(canvas,2);}},
+     {caption:'第 3 步：x ∧ ¬y 與 z 經過 OR 閘，得到輸出 f = (x ∧ ¬y) ∨ z。', run(canvas){draw(canvas,3);}}
+   ]);
+ }
+},
+
+{id:'dnf-cnf', title:'由真值表寫出布林式：DNF 與 CNF',
+ desc:[
+  '從布林式算真值表很容易，反過來由真值表寫出布林式就困難得多。目前最常用的兩種方法是：析取正規式 DNF（Disjunctive Normal Form，又稱積之和 Sum of Products）與合取正規式 CNF（Conjunctive Normal Form，又稱和之積 Product of Sums）。',
+  'DNF 的做法：找出輸出為 1 的每一列，把該列寫成一個積項（所有變數的 AND，值為 1 寫原變數、值為 0 寫 ¬ 變數），再把所有積項用 ∨ 連起來。CNF 則反過來：找出輸出為 0 的每一列，寫成一個和項（值為 1 寫 ¬ 變數、值為 0 寫原變數，用 ∨ 連起），再用 ∧ 把所有和項連起來。',
+  '下方表格的輸出欄可以點擊切換。每改一次，DNF 與 CNF 都會依輸出為 1 或 0 的列重新產生，且兩式永遠等價。來源投影片的真值表與 DNF、CNF 條目為文字內容，此處的展開步驟為教科書內容的說明。'
+ ],
+ glossary:[
+  {term:'DNF（積之和）',def:'由多個積項（AND）以 ∨ 連起來的布林式，每個積項對應真值表中輸出為 1 的一列。'},
+  {term:'CNF（和之積）',def:'由多個和項（OR）以 ∧ 連起來的布林式，每個和項對應真值表中輸出為 0 的一列。'},
+  {term:'積項 / 極小項',def:'所有變數以 AND 相連的項，例如 x1 ∧ ¬x2。'},
+  {term:'和項 / 極大項',def:'所有變數以 OR 相連的項，例如 ¬x1 ∨ x2。'},
+  {term:'字面（literal）',def:'變數本身或其否定，例如 x1 或 ¬x1。'}
+ ],
+ cases:[{title:'日常情境：社團入會條件的翻譯',text:[
+   '社團的規定可以寫成真值表：x1 = 是否大一、x2 = 是否通過面試，輸出 = 是否錄取。把所有「錄取」的情況列出，每一列都是一個 AND 條件，再用 OR 連起來，就是 DNF；反過來把所有「不錄取」的情況取反，用 AND 連起來，就是 CNF。',
+   '兩種寫法完全等價，差別只在於要寫出「能錄取的條件」還是「不能錄取的條件」。'
+ ]}],
+ build(stage,ctx){
+   const rows=[[1,1],[1,0],[0,1],[0,0]];
+   const out=[1,0,1,0];   // 來源真值表輸出欄（x1 x2 : 1 1→1, 1 0→0, 0 1→1, 0 0→0）
+   const lit=(name,v)=>v?name:'¬'+name;
+   const wrap=ctx.el('div',{});
+   const tbl=ctx.el('table',{class:'tbl'});
+   const tbody=ctx.el('tbody');
+   tbl.append(ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'x1'),ctx.el('th',null,'x2'),ctx.el('th',null,'Output（點擊切換）'))));
+   tbl.append(tbody);
+   const dnfEl=ctx.el('div',{style:'margin-top:12px;font:600 15px monospace;word-break:break-all'});
+   const cnfEl=ctx.el('div',{style:'margin-top:8px;font:600 15px monospace;word-break:break-all'});
+   const note=ctx.el('div',{style:'margin-top:8px;color:var(--muted);font:13px monospace'});
+   wrap.append(tbl,
+     ctx.el('div',{style:'margin-top:10px'},ctx.el('b',null,'DNF（輸出為 1 的列）：'),dnfEl),
+     ctx.el('div',null,ctx.el('b',null,'CNF（輸出為 0 的列）：'),cnfEl),
+     note);
+   stage.append(wrap);
+   function render(){
+     tbody.innerHTML='';
+     rows.forEach((r,i)=>{
+       const o=out[i];
+       const td=ctx.el('td',{class:o?'t':'f',style:'cursor:pointer',onclick:()=>{out[i]^=1;render();}},o?'1':'0');
+       tbody.append(ctx.el('tr',null,ctx.el('td',null,String(r[0])),ctx.el('td',null,String(r[1])),td));
+     });
+     const ones=rows.filter((r,i)=>out[i]===1);
+     const zeros=rows.filter((r,i)=>out[i]===0);
+     dnfEl.textContent=ones.length?ones.map(r=>`(${lit('x1',r[0])} ∧ ${lit('x2',r[1])})`).join(' ∨ '):'0（沒有輸出為 1 的列）';
+     cnfEl.textContent=zeros.length?zeros.map(r=>`(${r[0]?'¬x1':'x1'} ∨ ${r[1]?'¬x2':'x2'})`).join(' ∧ '):'1（沒有輸出為 0 的列）';
+     note.textContent='每個積項對應一列輸出為 1；每個和項對應一列輸出為 0，取反後的字面要與該列的值相反。';
+  }
+  render();
+ }
+},
+
+{id:'half-adder', title:'半加器（Half-Adder）',
+ desc:[
+  '電腦用二進位計算，所以加法要靠邏輯電路完成。最基本的單位是半加器（half-adder）：它接收兩個位元 x1、x2，輸出兩個位元：和位元 s（sum）與進位位元 c（carry）。依二進位規則，0+0=00、0+1=01、1+0=01、1+1=10。',
+  '把輸出拆開來看：進位 c 只有在兩個輸入都是 1 時才是 1，所以 c = x1 ∧ x2，用一個 AND 閘即可。和 s 在兩個輸入恰有一個為 1 時為 1，這就是互斥或（XOR，⊕），s = x1 ⊕ x2，同樣可以用一個 XOR 閘完成。',
+  '下方動畫先接上 AND 閘得到 c，再加上 XOR 閘得到 s；點擊 x1、x2 可切換輸入，導線變粗的地方代表電流（1）經過。例如 10101 + 11111 = 110100 的每一位，都是靠半加器與全加器逐位完成的，之後的概念會接續說明。來源投影片的半加器圖為圖片，此處的電路與真值表為教科書內容。'
+ ],
+ glossary:[
+  {term:'半加器',def:'把兩個一位元二進位數相加，輸出和位元與進位位元的電路。'},
+  {term:'和位元 s',def:'兩個輸入相加後，留在本位的那一位。'},
+  {term:'進位位元 c',def:'兩個輸入相加後，要往高位傳送的那一位。'},
+  {term:'XOR（⊕）',def:'兩輸入不同時輸出 1，又稱互斥或。'}
+ ],
+ cases:[{title:'日常情境：兩個按鈕的計分板',text:[
+   '一個小型遊戲機用兩個按鈕記分：按下 = 1，沒按 = 0。兩顆按鈕各代表一分，計分板要顯示「合計幾分」。若兩顆都按，合計 2 分，二進位寫作 10：個位顯示 0（和 s = 0），進位 1（c = 1）。',
+   '只按一顆時，合計 1 分（s = 1，c = 0）；都沒按則為 0 分。這正是半加器的三種情況。'
+ ]}],
+ table:{caption:'半加器真值表（x1 + x2 = c s）', head:['x1','x2','c（進位）','s（和）'], rows:[
+   ['0','0','0','0'],['0','1','0','1'],['1','0','0','1'],['1','1','1','0']], hi:[3]},
+ build(stage,ctx){
+   const st={x1:1,x2:1};
+   const draw=(canvas,level)=>{
+     canvas.innerHTML='';
+     const a=st.x1, b=st.x2, c=a&&b, s=(a^b)?1:0;
+     const svg=ctx.svg(360,200,{});
+     const and=LG.gate('and',190,120), xor=LG.gate('xor',190,40);
+     const i1=LG.input(30,60,'x1',a), i2=LG.input(30,150,'x2',b);
+     i1.addEventListener('click',()=>{st.x1^=1;draw(canvas,level);});
+     i2.addEventListener('click',()=>{st.x2^=1;draw(canvas,level);});
+     svg.append(LG.wire([[44,60],[120,60],[120,135],and.ins[0]],a));
+     svg.append(LG.wire([[44,150],[100,150],[100,and.ins[1][1]],and.ins[1]],b));
+     svg.append(and.g);
+     svg.append(LG.wire([and.out,[307,and.out[1]]],c));
+     svg.append(LG.lamp(320,and.out[1],c,'c'));
+     if(level>=2){
+       svg.append(LG.wire([[44,60],[110,60],[110,xor.ins[0][1]],xor.ins[0]],a));
+       svg.append(LG.wire([[44,150],[90,150],[90,xor.ins[1][1]],xor.ins[1]],b));
+       svg.append(xor.g);
+       svg.append(LG.wire([xor.out,[307,xor.out[1]]],s));
+       svg.append(LG.lamp(320,xor.out[1],s,'s'));
+     }
+     svg.append(i1,i2);
+     canvas.append(svg);
+     canvas.append(ctx.el('div',{style:'margin-top:8px;font:600 13px monospace;color:var(--muted)'},
+       '點擊 x1、x2 切換；目前 '+a+' + '+b+' = '+(c?'1':'0')+(s?'1':'0')+'（二進位，c 在左、s 在右）'));
+     const cols=[{name:'c = x1 ∧ x2',fn:v=>v[0]&&v[1]}];
+     if(level>=2) cols.push({name:'s = x1 ⊕ x2',fn:v=>v[0]!==v[1]});
+     ctx.truthTable(canvas,{vars:['x1','x2'],cols});
+   };
+   ctx.stepper([
+     {caption:'第 1 步：進位 c = x1 ∧ x2，只有兩個輸入都是 1 時 AND 閘才輸出 1。', run(canvas){draw(canvas,1);}},
+     {caption:'第 2 步：加上 XOR 閘，得到和 s = x1 ⊕ x2。此時半加器完成。', run(canvas){draw(canvas,2);}},
+     {caption:'第 3 步：驗證 1 + 1 = 10（二進位）：c = 1、s = 0。把點擊切換成 x1 = x2 = 1 即可看到。', run(canvas){draw(canvas,2);}}
+   ]);
+ }
+},
+
+{id:'full-adder', title:'全加器（Full-Adder）',
+ desc:[
+  '半加器只能加兩個位元，無法處理來自低位的進位。全加器（full-adder）多接收一個進位輸入 c(i-1)，因此可以處理三個位元 x1、x2、c(i-1) 的相加，輸出和 s(i) 與進位 c(i)。三個 1 相加是 11（二進位），也就是 s = 1、c = 1。',
+  '全加器的和為 s = x1 ⊕ x2 ⊕ c(i-1)，進位為 c(i) = (x1 ∧ x2) ∨ (c(i-1) ∧ (x1 ⊕ x2))。這說明全加器可以拆成兩個半加器加上一個 OR 閘：第一個半加器先算 x1 + x2，第二個半加器再把結果與 c(i-1) 相加，最後兩個進位用 OR 合併。',
+  '下方動畫依序加上三個部件，並同時點擊 x1、x2、c(i-1) 查看輸出。真值表為來源投影片的三位元加法表；電路拆法與分步說明為教科書內容，來源投影片的電路圖為圖片。'
+ ],
+ glossary:[
+  {term:'全加器',def:'接收兩個加數位元與一個進位輸入，輸出和位元與進位輸出的電路。'},
+  {term:'進位輸入 c(i-1)',def:'來自低一位的進位，會被加入本位的計算。'},
+  {term:'進位輸出 c(i)',def:'本位相加後，傳給高一位的進位。'},
+  {term:'和位元 s(i)',def:'三個輸入相加後，留在本位的那一位。'}
+ ],
+ cases:[{title:'日常情境：三人分帳的進位',text:[
+   '三位同學分攤費用，每人出 0 或 1 枚硬幣（1 表示出錢），另外上一位的「進位」也要加進來計算。例如 x1 = 1、x2 = 1、上一位進位 = 1，總數是 3 枚，二進位寫作 11：本位剩下 1 枚（s = 1），進位 1（c = 1）。',
+   '全加器就是把「本位的硬幣數」與「上一位剩下的進位」合併計算，並決定要不要往高位進位。'
+ ]}],
+ table:{caption:'全加器真值表（三位元加法）', head:['x1','x2','c(i-1)','c(i)','s(i)'], rows:[
+   ['0','0','0','0','0'],['0','0','1','0','1'],['0','1','0','0','1'],['0','1','1','1','0'],
+   ['1','0','0','0','1'],['1','0','1','1','0'],['1','1','0','1','0'],['1','1','1','1','1']], hi:[7]},
+ build(stage,ctx){
+   const st={x1:1,x2:1,ci:1};
+   const draw=(canvas,level)=>{
+     canvas.innerHTML='';
+     const x1=st.x1,x2=st.x2,ci=st.ci;
+     const t=x1^x2, g=x1&&x2, sv=(t^ci)?1:0, h=t&&ci, co=(g||h)?1:0;
+     const svg=ctx.svg(540,240,{});
+     const X1=LG.input(30,50,'x1',x1), X2=LG.input(30,120,'x2',x2), CI=LG.input(30,210,'c(i-1)',ci);
+     X1.addEventListener('click',()=>{st.x1^=1;draw(canvas,level);});
+     X2.addEventListener('click',()=>{st.x2^=1;draw(canvas,level);});
+     CI.addEventListener('click',()=>{st.ci^=1;draw(canvas,level);});
+     // half adder 1
+     const xo1=LG.gate('xor',110,30), an1=LG.gate('and',110,95);
+     svg.append(LG.wire([[44,50],[80,50],[80,xo1.ins[0][1]],xo1.ins[0]],x1));
+     svg.append(LG.wire([[44,50],[70,50],[70,an1.ins[0][1]],an1.ins[0]],x1));
+     svg.append(LG.wire([[44,120],[60,120],[60,xo1.ins[1][1]],xo1.ins[1]],x2));
+     svg.append(LG.wire([[44,120],[100,120],[100,an1.ins[1][1]],an1.ins[1]],x2));
+     svg.append(xo1.g,an1.g);
+     if(level>=2){
+       const xo2=LG.gate('xor',250,40), an2=LG.gate('and',250,110);
+       svg.append(LG.wire([xo1.out,[220,xo1.out[1]],[220,xo2.ins[0][1]],xo2.ins[0]],t));
+       svg.append(LG.wire([xo1.out,[205,xo1.out[1]],[205,an2.ins[0][1]],an2.ins[0]],t));
+       svg.append(LG.wire([[44,210],[230,210],[230,xo2.ins[1][1]],xo2.ins[1]],ci));
+       svg.append(LG.wire([[44,210],[240,210],[240,an2.ins[1][1]],an2.ins[1]],ci));
+       svg.append(xo2.g,an2.g);
+       svg.append(LG.wire([xo2.out,[347,xo2.out[1]]],sv));
+       svg.append(LG.lamp(360,xo2.out[1],sv,'s(i)'));
+     }
+     if(level>=3){
+       const or=LG.gate('or',400,110);
+       svg.append(LG.wire([an1.out,[180,an1.out[1]],[180,205],[390,205],[390,or.ins[0][1]],or.ins[0]],g));
+       svg.append(LG.wire([an2.out,[360,an2.out[1]],[360,or.ins[1][1]],or.ins[1]],h));
+       svg.append(or.g);
+       svg.append(LG.wire([or.out,[507,or.out[1]]],co));
+       svg.append(LG.lamp(520,or.out[1],co,'c(i)'));
+     }
+     svg.append(X1,X2,CI);
+     canvas.append(svg);
+     canvas.append(ctx.el('div',{style:'margin-top:8px;font:600 13px monospace;color:var(--muted)'},
+       '點擊輸入切換；'+x1+' + '+x2+' + '+ci+' = '+co+sv+'（c(i) 在左、s(i) 在右）'));
+     const cols=[{name:'s(i)',fn:v=>(v[0]!==v[1])!==v[2]},{name:'c(i)',fn:v=>(v[0]&&v[1])||(v[2]&&(v[0]!==v[1]))}];
+     ctx.truthTable(canvas,{vars:['x1','x2','c(i-1)'],cols});
+   };
+   ctx.stepper([
+     {caption:'第 1 步：第一個半加器算 x1 + x2，得到 t = x1 ⊕ x2 與 g = x1 ∧ x2。', run(canvas){draw(canvas,1);}},
+     {caption:'第 2 步：第二個半加器算 t + c(i-1)，得到和 s(i) = t ⊕ c(i-1)。', run(canvas){draw(canvas,2);}},
+     {caption:'第 3 步：把兩個進位用 OR 閘合併：c(i) = g ∨ (t ∧ c(i-1))。', run(canvas){draw(canvas,3);}}
+   ]);
+ }
+},
+
+{id:'ripple-carry-adder', title:'漣波進位加法器（Ripple-Carry Adder）',
+ desc:[
+  '把多個全加器依位元順序串接，就能做多位元的二進位加法，這種電路稱為漣波進位加法器（ripple-carry adder）。最低位的全加器接收進位輸入 0；之後每一位的進位輸出，接到下一個（較高位）全加器的進位輸入，進位就像漣波一樣一位一位往高位傳遞。',
+  '以 4 位元為例：a = 1011（十進位 11）、b = 0111（十進位 7）。第 0 位 1+1+0 = 10，寫下 s0 = 0、進位 1；第 1 位 1+1+1 = 11，寫下 s1 = 1、進位 1；第 2 位 0+1+1 = 10，寫下 s2 = 0、進位 1；第 3 位 1+0+1 = 10，寫下 s3 = 0、進位 1。最後的進位 c4 = 1 成為結果的最高位，得到 10010（十進位 18）。',
+  '缺點是進位必須等前一位算完才能傳到下一位，位數越多延遲越長。下方動畫逐位推進，點擊最後的「重來」可以從頭看一次進位傳遞。這是教科書的標準電路；來源投影片的文字「由全加器串接而成，每個全加器加上兩個位元與進位」為文字內容。'
+ ],
+ glossary:[
+  {term:'漣波進位加法器',def:'由多個全加器串接而成的多位元加法電路，進位依序由低位傳到高位。'},
+  {term:'進位鏈',def:'進位從最低位傳到最高位的路徑，決定加法器的運算速度。'},
+  {term:'位元（bit）',def:'二進位中的一位數字，只有 0 或 1。'}
+ ],
+ cases:[{title:'日常情境：超市收銀找零的進位',text:[
+   '想像在收銀機上把兩組硬幣數加總：每一位都要考慮本位的兩個數值與來自前一位的「進位」。個位數超過 1 時要向十位進一，十位再把進位與自己的數字相加，依序往前。',
+   '漣波進位加法器的每一位就像一個收銀員：算出自己這一位的和，並把進位交給下一位。'
+ ]}],
+ build(stage,ctx){
+   const A=[1,1,0,1], B=[1,1,1,0];   // LSB first: a = 1011 (11), b = 0111 (7)
+   const N=4;
+   const fa=[]; let cin=0;
+   for(let i=0;i<N;i++){
+     const sum=A[i]+B[i]+cin;
+     fa.push({a:A[i],b:B[i],cin,s:sum%2,c:sum>>1});
+     cin=sum>>1;
+   }
+   const cout=cin;
+   const sbits=fa.map(f=>f.s);
+   const value=sbits.reduce((acc,s,i)=>acc+(s<<i),0)+(cout<<N);
+   const toBin=arr=>arr.slice().reverse().join('');
+   const draw=(canvas,k)=>{   // k = index of bit being computed (0..N-1); k=N means all done
+     canvas.innerHTML='';
+     const svg=ctx.svg(560,230,{});
+     const X=i=>400-120*i; // block left edge for bit i (bit0 rightmost)
+     for(let i=0;i<N;i++){
+       const done=i<=k||k>=N;
+       const active=i===k;
+       const x=X(i);
+       svg.append(SV('rect',{x,y:90,width:100,height:70,rx:8,
+         style:`fill:${done?'var(--accent-soft)':'var(--card2)'};stroke:${active?'var(--accent)':'var(--ink)'};stroke-width:${active?3.5:2}`}));
+       svg.append(SV('text',{x:x+50,y:118,'text-anchor':'middle',style:'fill:var(--ink);font:700 14px monospace'},'FA'+i));
+       svg.append(SV('text',{x:x+50,y:138,'text-anchor':'middle',style:'fill:var(--ink);font:600 12px monospace'},'進位 c'+i));
+       svg.append(SV('text',{x:x+50,y:72,'text-anchor':'middle',style:'fill:var(--ink);font:600 12px monospace'},'a'+i+'='+A[i]+'  b'+i+'='+B[i]));
+       if(done) svg.append(SV('text',{x:x+50,y:190,'text-anchor':'middle',style:'fill:var(--ink);font:700 13px monospace'},'s'+i+' = '+fa[i].s));
+       // carry into this block from the right (bit i-1 or constant 0)
+       const cinVal=i===0?0:fa[i-1].c;
+       const cinOn=cinVal===1 && (i<=k);
+       const ax=x+100, ay=125; // arrow from right edge
+       svg.append(LG.wire([[ax+20,ay],[ax,ay]],cinOn));
+       svg.append(SV('text',{x:ax+10,y:117,'text-anchor':'middle',style:'fill:var(--ink);font:600 11px monospace'},String(cinVal)));
+     }
+     // outgoing carry from top bit to c4
+     const outOn=k>=N-1 && cout===1;
+     svg.append(LG.wire([[X(N-1),125],[X(N-1)-20,125]],outOn));
+     svg.append(SV('text',{x:X(N-1)-30,y:117,'text-anchor':'middle',style:'fill:var(--ink);font:600 12px monospace'},'c'+N));
+     // Output label
+     const shown=k>=N?value:null;
+     svg.append(SV('text',{x:20,y:30,style:'fill:var(--ink);font:700 14px monospace'},
+       k>=N?`結果 c4 s3 s2 s1 s0 = ${cout}${toBin(sbits)}（十進位 ${value}）`:`目前計算第 ${k} 位…`));
+     canvas.append(svg);
+     const cols=[{name:'位元 i',fn:()=>false}];
+     canvas.append(ctx.el('div',{style:'margin-top:6px;font:600 13px monospace;color:var(--muted)'},
+       `a = ${toBin(A)}（${A.reduce((s,v,i)=>s+(v<<i),0)}），b = ${toBin(B)}（${B.reduce((s,v,i)=>s+(v<<i),0)}）`));
+   };
+   const steps=[];
+   for(let k=0;k<N;k++){
+     const f=fa[k];
+     steps.push({caption:`第 ${k} 位：a${k}=${f.a}、b${k}=${f.b}、進位輸入=${f.cin}，${f.a}+${f.b}+${f.cin} = ${f.a+f.b+f.cin}（二進位 ${f.c}${f.s}），所以 s${k}=${f.s}，進位輸出=${f.c}。`, run(canvas){draw(canvas,k);}});
+   }
+   steps.push({caption:`全部完成：最後進位 c4 = ${cout}，加法結果為 ${cout}${toBin(sbits)}（十進位 ${value}）。`, run(canvas){draw(canvas,N);}});
+   ctx.stepper(steps);
+ }
+},
+
+{id:'karnaugh-map', title:'卡諾圖（Karnaugh Map）化簡',
+ desc:[
+  'DNF 與 CNF 可以從真值表寫出布林式，但寫出來的式子通常很長，還需要手動化簡。卡諾圖（K-map）由電機工程師 Maurice Karnaugh 於 1953 年在 Bell Labs 提出，它把真值表排成格子，讓相鄰的格子只差一個變數，化簡的結果可以直接用圈圈看出來。',
+  '卡諾圖的規則有四條：(1) 把所有的 1 圈起來，且不圈 0；(2) 每個圈的格數是 1、2、4、8、16……；(3) 圈盡量大；(4) 圈的數量盡量少。圈可以跨出表格邊界（上下、左右相接）。每個圈對應一個積項，所有圈的積項用 ∨ 連起來，就是最簡布林式。',
+  '為什麼要化簡？邏輯閘越少，晶片占用的空間、耗電與發熱都越少，電路也越快。下方動畫以三變數卡諾圖為例：點擊格子可以看到它代表的最小項，按步驟依序圈出兩個群組，最後得到 f = A′B′ ∨ BC′。來源投影片的例題 8-3-2 為文字真值表，本例 K-map 的圈法為教科書內容。'
+ ],
+ glossary:[
+  {term:'卡諾圖',def:'把真值表排成格子的圖形，相鄰格子只差一個變數，用來找出最簡布林式。'},
+  {term:'最小化',def:'把布林式化到最少的閘數與變數，使電路最簡單、最快、最省電。'},
+  {term:'圈選（群組）',def:'圈住一組相鄰的 1，格數為 2 的冪次方，對應一個較短的積項。'},
+  {term:'最簡布林式',def:'用最少的積項與變數表示同一函數的布林式。'}
+ ],
+ cases:[{title:'日常情境：社團招募的條件精簡',text:[
+   '社團招募有三個條件：A 是大一、B 有程式基礎、C 通過面試。真值表列出 8 種組合後，「錄取」的列有四個。若逐列寫出 DNF，會得到四個很長的積項。',
+   '卡諾圖會把相鄰的錄取情況圈在一起，例如「大一且有基礎的不管面試」這類條件會合併成一個短的積項，讓招募規則變得簡單明瞭。'
+ ]}],
+ table:{caption:'例 8-3-2 真值表（A、B、C）', head:['A','B','C','Output'], rows:[
+   ['1','1','1','0'],['1','1','0','1'],['1','0','1','0'],['0','1','1','0'],
+   ['1','0','0','0'],['0','1','0','1'],['0','0','1','1'],['0','0','0','1']], hi:[1,5,6,7]},
+ build(stage,ctx){
+   // 3-variable K-map: rows A=0/1, columns BC in Gray order 00,01,11,10 ; minterm m = 4A + 2B + C
+   const colBC=[0,1,3,2];           // B*2+C for each column
+   const f=[1,1,1,0,0,0,1,0];       // minterm outputs m0..m7 (from the example truth table)
+   const cw=78, ch=62, ox=110, oy=50;
+   const cellXY=(r,c)=>[ox+c*cw, oy+r*ch];
+   const drawMap=(canvas,stepIdx)=>{
+     canvas.innerHTML='';
+     const svg=ctx.svg(440,200,{});
+     // header labels
+     ['00','01','11','10'].forEach((lab,c)=>svg.append(SV('text',{x:ox+c*cw+cw/2,y:oy-14,'text-anchor':'middle',style:'fill:var(--ink);font:600 13px monospace'},'BC='+lab)));
+     [0,1].forEach(r=>svg.append(SV('text',{x:ox-50,y:oy+r*ch+ch/2+5,'text-anchor':'middle',style:'fill:var(--ink);font:600 13px monospace'},'A='+r)));
+     for(let r=0;r<2;r++) for(let c=0;c<4;c++){
+       const m=r*4+colBC[c];
+       const [x,y]=cellXY(r,c);
+       const on=f[m]===1;
+       const cell=SV('rect',{x:x+2,y:y+2,width:cw-4,height:ch-4,rx:6,
+         style:`fill:${on?'var(--accent-soft)':'var(--card2)'};stroke:var(--border);stroke-width:2;cursor:pointer`});
+       cell.addEventListener('click',()=>{
+         const A=r,B=colBC[c]>>1,C=colBC[c]&1;
+         ctx.caption(`m${m}：A=${A}、B=${B}、C=${C}，輸出 ${f[m]}。${f[m]?'這是一個要圈的 1。':'這是 0，不圈。'}`);
+       });
+       svg.append(cell);
+       svg.append(SV('text',{x:x+cw/2,y:y+ch/2+4,'text-anchor':'middle',style:'fill:var(--ink);font:700 16px monospace;pointer-events:none'},String(f[m])));
+       svg.append(SV('text',{x:x+cw-8,y:y+14,'text-anchor':'end',style:'fill:var(--muted);font:600 10px monospace;pointer-events:none'},'m'+m));
+     }
+     // groups
+     const box=(r0,c0,r1,c1)=>{
+       const [x0,y0]=cellXY(r0,c0), [x1,y1]=cellXY(r1,c1);
+       svg.append(SV('rect',{x:x0-3,y:y0-3,width:(x1-x0)+cw+4,height:(y1-y0)+ch+4,rx:12,
+         style:'fill:none;stroke:var(--accent);stroke-width:3.5;stroke-dasharray:6 4'}));
+     };
+     if(stepIdx>=1) box(0,0,0,1);
+     if(stepIdx>=2) box(0,3,1,3);
+     canvas.append(svg);
+   };
+   ctx.stepper([
+     {caption:'第 1 步：依真值表填入卡諾圖。行為 A、欄為 BC（順序 00、01、11、10，相鄰只差一位）。點擊格子可看到對應的最小項。', run(canvas){drawMap(canvas,0);}},
+     {caption:'第 2 步：圈住 m0 與 m1（都是 1），它們只差 C，所以合併成 A′B′（A=0、B=0）。', run(canvas){drawMap(canvas,1);}},
+     {caption:'第 3 步：圈住 m2 與 m6，它們只差 A，所以合併成 BC′（B=1、C=0）。', run(canvas){drawMap(canvas,2);}},
+     {caption:'結果：三個 1 的圈已全部覆蓋，最簡式為 f = A′B′ ∨ BC′（兩個積項，取代原本四個積項的 DNF）。', run(canvas){drawMap(canvas,2);
+       canvas.append(ctx.el('div',{style:'margin-top:8px;font:700 16px monospace'},'f = A′B′ ∨ BC′'));}}
+   ]);
+ }
+}
+
+]);
+</script></body></html>
