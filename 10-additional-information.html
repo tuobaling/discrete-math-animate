@@ -30,11 +30,11 @@ function staircase(ctx, k){
 
 Shell.mount({chapter:'Additional Information · 補充', num:'10', title:'數列與求和：等差、等比、Σ 與平方和',
   lead:'等差數列與等比數列的通項與求和公式、Σ 符號的性質、平方和的歸納證明，以及六個例題。',
-  chips:[{t:'8 個概念'},{t:'補充',c:'c2'}], stats:[{k:'概念數',v:'8'}],
+  chips:[{t:'9 個概念'},{t:'補充',c:'c2'}], stats:[{k:'概念數',v:'9'}],
   indexHref:'index.html'},
 [
 {id:'arith-seq', title:'等差數列', desc:[
-  '等差數列是「相鄰兩項的差都相同」的數列。這個固定的差叫做公差 d，第一項叫首項 a₁。例如 2, 5, 8, 11, … 的首項是 2、公差是 3。',
+  '數列是依照順序排列的一串數，每一個數叫做一項。等差數列是「相鄰兩項的差都相同」的數列。這個固定的差叫做公差 d，第一項叫首項 a₁。例如 2, 5, 8, 11, … 的首項是 2、公差是 3。',
   '第 n 項的通項公式為 aₙ = a₁ + (n − 1)d。知道首項與公差，就能不必逐項相加，直接算出任一項，例如第 10 項是 2 + 9×3 = 29。',
   '下方長條圖畫出前 8 項。按鈕可調整首項與公差，觀察整條數列如何隨之平移或拉開。'],
   glossary:[{term:'等差數列',def:'相鄰兩項之差固定的數列。'},{term:'首項 a₁',def:'數列的第一項。'},{term:'公差 d',def:'相鄰兩項之差（後項減前項）。'},{term:'通項公式',def:'aₙ = a₁ + (n−1)d，用 n 直接算出第 n 項。'}],
@@ -56,7 +56,7 @@ Shell.mount({chapter:'Additional Information · 補充', num:'10', title:'數列
   }},
 
 {id:'arith-sum', title:'等差級數求和（高斯配對）', desc:[
-  '若要把等差數列的所有項加起來，最直接的做法是用迴圈逐項相加，或用遞迴。項數越多，步數就越多。',
+  '若要把等差數列的所有項加起來（例如 1, 2, 3, …, 100），最直接的做法是用迴圈逐項相加，或用遞迴（見下方虛擬碼）。項數越多，步數就越多。',
   '高斯發現：把首尾配成一對，1+100、2+99、3+98…，每一對的和都相同。因此 n 項的和為 Sₙ = n(a₁ + aₙ)/2，等於「組數 × 每組和」再除以 2，因為每一對只算了一次。',
   '下表比較三種寫法。公式版不論 n 多大都只需一次運算，執行速度也較快。'],
   table:{caption:'三種求和寫法', head:['方法','寫法','特點'], rows:[
@@ -68,6 +68,10 @@ Shell.mount({chapter:'Additional Information · 補充', num:'10', title:'數列
   build(stage, ctx){
     ctx.stepper([
       {caption:'問題：1 + 2 + 3 + … + 100 的總和？', run(c){ para(ctx,c,'1 + 2 + 3 + … + 100 = ?','padding:10px;font-size:22px;font-weight:700'); }},
+      {caption:'兩種虛擬碼（來源第 8 張）', run(c){
+        const pre={style:'white-space:pre-wrap;font-family:monospace;padding:8px;line-height:1.6'};
+        c.append(ctx.el('div',pre,'function add(n):\n\tsum = 0\n\tfor i from 1 to n:\n\t\tsum = sum + i\n\treturn sum'));
+        c.append(ctx.el('div',pre,'function add(n):\n\tif n is zero:\n\t\treturn 0\n\telse:\n\t\treturn n + add(n - 1)')); }},
       {caption:'高斯配對：首尾相加', run(c){
         const row=ctx.el('div',{style:'display:flex;flex-wrap:wrap;gap:8px;padding:8px'});
         ['1+100=101','2+99=101','3+98=101','4+97=101','5+96=101','…','50+51=101'].forEach(t=>row.append(ctx.el('span',{class:'pill'},t)));
@@ -186,6 +190,26 @@ Shell.mount({chapter:'Additional Information · 補充', num:'10', title:'數列
     ]);
   }},
 
+{id:'sigma-formulas', title:'Σ 常用公式', desc:[
+  '以下四個是 Σ 中最常用的求和公式，代入即可直接得值，不必逐項相加：Σc = cn、Σk = n(n+1)/2、Σk² = n(n+1)(2n+1)/6、Σk³ = [n(n+1)/2]²（k 皆從 1 到 n）。',
+  'Σk² 的公式就是上一節用數學歸納法證明的平方和；Σk³ 的結果則是 Σk 的平方，即「立方和等於一次方和的平方」。',
+  '來源投影片第 17 張「Common Formula in Sigma」只有標題、沒有文字內容，以上公式為教科書內容。下方以 n = 4 逐一核對。'],
+  table:{caption:'Σ 常用公式（k 從 1 到 n）', head:['求和式','公式','n = 4 時'], rows:[
+    ['Σ c','c·n','c = 5 時為 20'],
+    ['Σ k','n(n+1)/2','10'],
+    ['Σ k²','n(n+1)(2n+1)/6','30'],
+    ['Σ k³','[n(n+1)/2]²','100']], hi:[]},
+  glossary:[{term:'Σk',def:'前 n 個正整數之和。'},{term:'Σk²',def:'前 n 個正整數平方之和。'},{term:'Σk³',def:'前 n 個正整數立方之和。'},{term:'常數求和 Σc',def:'n 個 c 相加，等於 cn。'}],
+  cases:[{title:'日常情境：樓梯階數統計', text:['一座樓梯第 k 層有 k 階，共 n 層，總階數為 Σk = n(n+1)/2。','若 n = 10，總階數 = 10 × 11 / 2 = 55 階。']}],
+  build(stage, ctx){
+    ctx.stepper([
+      {caption:'Σc = cn：常數求和', run(c){ para(ctx,c,'取 c = 5，n = 4：5 + 5 + 5 + 5','padding:10px;font-size:18px;font-weight:700'); chip(ctx,c,'5 × 4 = 20 ✓'); }},
+      {caption:'Σk = n(n+1)/2', run(c){ para(ctx,c,'1 + 2 + 3 + 4 = 10'); chip(ctx,c,'4 × 5 / 2 = 10 ✓'); }},
+      {caption:'Σk² = n(n+1)(2n+1)/6', run(c){ para(ctx,c,'1² + 2² + 3² + 4² = 1 + 4 + 9 + 16 = 30'); chip(ctx,c,'4 × 5 × 9 / 6 = 30 ✓'); }},
+      {caption:'Σk³ = [n(n+1)/2]²', run(c){ para(ctx,c,'1³ + 2³ + 3³ + 4³ = 1 + 8 + 27 + 64 = 100'); chip(ctx,c,'(4 × 5 / 2)² = 10² = 100 ✓'); }}
+    ]);
+  }},
+
 {id:'sum-squares', title:'平方和公式（數學歸納法）', desc:[
   '本節證明 1² + 2² + … + n² = n(n + 1)(2n + 1)/6，使用數學歸納法。',
   '歸納法分三步：（1）基礎：n = 1 成立；（2）假設：n = k 成立；（3）證明：由此推出 n = k + 1 也成立。第 3 步的關鍵是 k² + (2k + 1) = (k + 1)²：在 k×k 方格外加一圈 2k + 1 格的 L 形階梯，就得到 (k + 1)×(k + 1) 方格。',
@@ -242,9 +266,10 @@ Shell.mount({chapter:'Additional Information · 補充', num:'10', title:'數列
         'Σ(4k² − 1) = 4 × Σk² − Σ1 = 4 × 1240 − 15',
         'Σk²（n = 15）= 15 × 16 × 31 / 6 = 1240'], ans:'答：4945'},
       {cap:'Example 6：5×8 + 6×9 + … + n×(n+3)（以 n 表示）', lines:[
-        '第 m 項：m(m+3) = m² + 3m，m 從 5 到 n',
-        '先求 m 從 1 到 n，再扣掉 m = 1 到 4：1 到 4 的 Σ(m² + 3m) = 30 + 30 = 60',
-        'Σ(m² + 3m) = n(n+1)(2n+1)/6 + 3n(n+1)/2 = n(n+1)(n+5)/3'],
+        '第 m 項：m(m+3) = m² + 3m，其中 m 從 5 到 n',
+        '先求 m 從 1 到 n，再扣掉 m = 1 到 4 的部分',
+        'm = 1 到 n：Σm² + 3Σm = n(n+1)(2n+1)/6 + 3n(n+1)/2 = n(n+1)(n+5)/3',
+        'm = 1 到 4 的和：4 + 10 + 18 + 28 = 60（即 30 + 30）'],
         ans:'答：n(n+1)(n+5)/3 − 60（檢核：n = 5 時 100 − 60 = 40 = 5×8 ✓）'}
     ];
     ctx.stepper(ex.map(e=>({caption:e.cap, run(c){

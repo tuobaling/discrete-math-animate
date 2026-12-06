@@ -102,8 +102,8 @@ const PHI=(1+Math.sqrt(5))/2, PSI=(1-Math.sqrt(5))/2;
 Shell.mount({
   chapter:'Chapter 3 · 遞迴與演算法', num:'03', title:'遞迴與演算法',
   lead:'用「把大問題拆成小問題」描述集合、數列與演算法；再用閉式解與時間複雜度比較好壞。',
-  chips:[{t:'9 個概念'},{t:'入門',c:'c2'},{t:'含動畫'}],
-  stats:[{k:'概念數',v:'9'},{k:'章節',v:'3-1 ~ 3-3'}],
+  chips:[{t:'14 個概念'},{t:'入門',c:'c2'},{t:'含動畫'}],
+  stats:[{k:'概念數',v:'14'},{k:'章節',v:'3-1 ~ 3-3'}],
   indexHref:'index.html',
   prevHref:'02-ch2-proofs-number-theory.html', prevTitle:'Chapter 2 證明與數論',
   nextHref:'04-ch4-sets-counting-probability.html', nextTitle:'Chapter 4 集合、計數與機率'
@@ -114,7 +114,8 @@ Shell.mount({
     desc:[
       '遞迴定義（recursive definition）由兩部分組成：基底（base），直接指定最前面的幾個元素；遞迴步驟（recursive step），說明如何由已知元素產生新元素。只要兩部分都寫清楚，就能唯一決定整個集合或數列。',
       '例 3-1-2：定義集合 S，空字串 ε 屬於 S；若 x ∈ S，則 10x 與 x01 也屬於 S。依序套用規則，前 10 個元素為 ε, 10, 01, 1010, 1001, 0101, 101010, 101001, 100101, 010101。',
-      '同一個元素可能由不同路徑產生（例如 1001 同時來自 10 的 x01 與 01 的 10x），集合中只保留一份，所以逐層產生時要去除重複。'
+      '同一個元素可能由不同路徑產生（例如 1001 同時來自 10 的 x01 與 01 的 10x），集合中只保留一份，所以逐層產生時要去除重複。',
+      '為什麼要學遞迴：程式語言本身常以遞迴方式定義，編譯器也常以遞迴演算法撰寫；在演算法與資料結構中，子序列比對、圖的走訪與排序演算法都大量使用遞迴。'
     ],
     glossary:[
       {term:'遞迴定義',def:'用較小的元素定義較大的元素的定義方式。'},
@@ -222,6 +223,71 @@ Shell.mount({
     }
   },
 
+  /* ===== 3b. 河內塔：傳說、函式規格與偽代碼 ===== */
+  { id:'hanoi-code', title:'河內塔：傳說、函式規格與偽代碼',
+    desc:[
+      '河內塔由法國數學家 Édouard Lucas 於 1883 年提出。傳說印度 Kashi Vishwanath 寺廟中有三根柱子與 64 個金盤，僧侶每天搬一片，全部搬完的那天就是世界末日。這只是傳說，但數學上它就是 2⁶⁴−1 步的問題。',
+      '傳說有多種版本：有人說寺廟在越南河內，因而取名 Hanoi Tower；也有「金盤是創世時製作」「僧侶每天搬一片」等背景設定。（以上取自 Wikipedia，為投影片原文）',
+      '程式作業：寫一個函式 Hanoi()，接受 4 個輸入：第一個是整數陣列的長度，第二個是整數陣列，第三與第四個是空陣列。函式要遵守河內塔規則，把第一個陣列的所有元素移到第三個陣列。'
+    ],
+    glossary:[
+      {term:'Hanoi()',def:'作業指定的函式，四個參數：長度、來源陣列、兩個空陣列。'},
+      {term:'偽代碼（pseudocode）',def:'用接近自然語言的條列式寫出演算法步驟，不依附特定程式語言。'},
+      {term:'Kashi Vishwanath',def:'傳說中放置 64 個金盤之寺廟的所在地。'},
+      {term:'基底（n = 0）',def:'沒有圓盤要搬時直接返回，結束遞迴。'}
+    ],
+    cases:[{title:'程式作業提示',text:[
+      '遞迴函式每一層只做三件事：先把上面 n−1 個搬到輔助柱、再搬最底下的一個到目標柱、最後把 n−1 個搬到目標柱。'
+    ]}],
+    build(stage,ctx){
+      const FONT='font-family:"JetBrains Mono",monospace;';
+      const P=(c,t)=>c.append(ctx.el('div',{style:FONT+'padding:6px 10px;font-size:15px;line-height:1.7;'},t));
+      const CODE=(c,t)=>c.append(ctx.el('div',{style:FONT+'white-space:pre-wrap;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.7;margin:8px 0;'},t));
+      const mv=hanoiMoves(3);
+      const steps=[
+        {caption:'傳說：1883 年 Lucas 提出；64 個金盤與 Kashi 寺廟的故事',run(c){
+          P(c,'三根柱子、64 個由大到小的金盤，僧侶每天搬一片。');
+          P(c,'數學上：n 個圓盤需要 2ⁿ − 1 步；n = 64 時為 2⁶⁴ − 1 步。');
+        }},
+        {caption:'Hanoi() 函式規格：4 個輸入，目標是把第一個陣列全部移到第三個陣列',run(c){
+          c.append(ctx.el('table',{class:'tbl'},
+            ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'輸入'),ctx.el('th',null,'內容'))),
+            ctx.el('tbody',null,
+              ctx.el('tr',null,ctx.el('td',null,'1'),ctx.el('td',null,'陣列長度（整數）')),
+              ctx.el('tr',null,ctx.el('td',null,'2'),ctx.el('td',null,'整數陣列（來源，對應 A 柱）')),
+              ctx.el('tr',null,ctx.el('td',null,'3'),ctx.el('td',null,'空陣列（目標，對應 C 柱）')),
+              ctx.el('tr',null,ctx.el('td',null,'4'),ctx.el('td',null,'空陣列（輔助，對應 B 柱；此為依河內塔規則的推論）')))));
+        }},
+        {caption:'偽代碼（圓盤版）：三個步驟的遞迴結構',run(c){
+          CODE(c,
+'Hanoi(n, 來源, 目標, 輔助)：\n'+
+'  若 n = 0：直接返回（基底）\n'+
+'  Hanoi(n−1, 來源, 輔助, 目標)    // 上面 n−1 個 → 輔助柱\n'+
+'  把 來源 最上面的圓盤移到 目標     // 搬最大的那一個\n'+
+'  Hanoi(n−1, 輔助, 目標, 來源)    // n−1 個 → 目標柱');
+          P(c,'投影片 Pseudocode 頁的文字未取出；此偽代碼依河內塔規則自行撰寫。');
+        }},
+        {caption:'偽代碼（陣列版）：對應作業的 Hanoi()，第一陣列 → 第三陣列',run(c){
+          CODE(c,
+'Hanoi(長度, 來源陣列, 第三陣列, 第四陣列)：\n'+
+'  若 長度 = 0：返回\n'+
+'  Hanoi(長度−1, 來源陣列, 第四陣列, 第三陣列)\n'+
+'  把 來源陣列 最上面（尾端）的元素 移到 第三陣列\n'+
+'  Hanoi(長度−1, 第四陣列, 第三陣列, 來源陣列)');
+          P(c,'註：陣列版與圓盤版的遞迴結構相同，只是把「移動圓盤」換成「移動陣列元素」。');
+        }},
+        {caption:'驗證：3 個圓盤的搬移順序（與河內塔動畫相同的 7 步）',run(c){
+          CODE(c, mv.map(([d,f,t],i)=>`第 ${i+1} 步：圓盤 ${d}　${HN[f]} → ${HN[t]}`).join('\n'));
+        }},
+        {caption:'結論：64 個圓盤若每秒搬一步，約需 584.9 billion 年（投影片數字），遠超過宇宙年齡 13.7 billion 年',run(c){
+          P(c,'因此這個「世界末日傳說」不可能成真。');
+          P(c,'投影片註明：此故事取自 Wikipedia，版本與寺廟位置有多種說法。');
+        }}
+      ];
+      ctx.stepper(steps);
+    }
+  },
+
   /* ===== 4. 河內塔的遞迴關係式 ===== */
   { id:'hanoi-recurrence', title:'河內塔的遞迴關係式',
     desc:[
@@ -301,6 +367,51 @@ Shell.mount({
     }
   },
 
+  /* ===== 5b. 等差數列求和：兩種程式寫法 ===== */
+  { id:'arithmetic-code', title:'等差數列求和：兩種程式寫法',
+    desc:[
+      '投影片「Pseudocode of 2 solutions」比較兩種求等差數列和的寫法：(1) 用迴圈一項一項加；(2) 直接套用公式 n(a₁+aₙ)/2。兩者結果相同，但執行步數不同。',
+      '迴圈版要做 n 次加法，步數隨 n 成長；公式版只做固定幾次運算，與 n 無關。這個差別正是 3-3 節時間複雜度要討論的內容。',
+      '投影片 Example 1 的文字未取出；下方 n = 10、a = 1、d = 1 的數字為自編示範。'
+    ],
+    glossary:[
+      {term:'迴圈版',def:'用 for 迴圈逐項累加，時間與 n 成正比。'},
+      {term:'公式版',def:'直接計算 n(a₁+aₙ)/2，運算次數固定。'},
+      {term:'首項 a、公差 d',def:'等差數列的第一項與相鄰項之差；第 i 項為 a + (i−1)d。'}
+    ],
+    cases:[{title:'日常情境：每天多存的錢',text:[
+      '第一天存 1 元，之後每天多存 1 元，30 天共存多少？用迴圈要加 30 次；用公式 30·(1+30)/2 = 465 只要一次計算。'
+    ]}],
+    build(stage,ctx){
+      const FONT='font-family:"JetBrains Mono",monospace;';
+      const P=(c,t)=>c.append(ctx.el('div',{style:FONT+'padding:6px 10px;font-size:15px;line-height:1.7;'},t));
+      const CODE=(c,t)=>c.append(ctx.el('div',{style:FONT+'white-space:pre-wrap;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.7;margin:8px 0;'},t));
+      const a=1,d=1,n=10;
+      let loopSum=0; for(let i=1;i<=n;i++) loopSum+=a+(i-1)*d;
+      const formula=n*(a+(a+(n-1)*d))/2;
+      const steps=[
+        {caption:'Solution 1（迴圈）：一項一項加',run(c){
+          CODE(c,'Sum(a, d, n)：\n  s = 0\n  對 i = 1 到 n：\n    s = s + (a + (i − 1)·d)\n  回傳 s');
+        }},
+        {caption:'Solution 2（公式）：直接套用 S = n(a₁ + aₙ)/2',run(c){
+          CODE(c,'Sum(a, d, n)：\n  aₙ = a + (n − 1)·d\n  回傳 n·(a + aₙ) / 2');
+        }},
+        {caption:`n = ${n}、a = ${a}、d = ${d}：兩種寫法結果都是 ${formula}`,run(c){
+          P(c,`迴圈：執行 ${n} 次加法，結果 ${loopSum}`);
+          P(c,`公式：固定幾次運算，結果 ${formula}`);
+        }},
+        {caption:'差別：n 變大時，迴圈步數與 n 成正比；公式的步數固定',run(c){
+          const tbl=ctx.el('table',{class:'tbl'});
+          tbl.append(ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'n'),ctx.el('th',null,'迴圈的加法次數'),ctx.el('th',null,'公式的運算次數'))));
+          const body=ctx.el('tbody'); tbl.append(body);
+          [10,1000,1000000].forEach(v=>body.append(ctx.el('tr',null,ctx.el('td',null,v.toLocaleString('en-US')),ctx.el('td',null,v.toLocaleString('en-US')),ctx.el('td',null,'1（固定）'))));
+          c.append(tbl);
+        }}
+      ];
+      ctx.stepper(steps);
+    }
+  },
+
   /* ===== 6. 等比級數求和 ===== */
   { id:'geometric-sum', title:'等比級數求和',
     desc:[
@@ -352,8 +463,7 @@ Shell.mount({
     desc:[
       '一階線性遞迴關係式（linear first-order recurrence）形如 aₙ = r·aₙ₋₁ + c，要配合初值 a₀。它表示每一項只依賴前一項。',
       '展開法：aₙ = r·aₙ₋₁ + c = r²aₙ₋₂ + c(r+1) = … 。當 r ≠ 1 時，閉式解為 aₙ = rⁿ(a₀ − c/(1−r)) + c/(1−r)。若 |r| < 1，數列會收斂到 c/(1−r)。',
-      '例子：a₀=10、aₙ = 0.5·aₙ₋₁ + 4，閉式解 aₙ = 8 + 2·(0.5)ⁿ，數列由 10, 9, 8.5, 8.25, … 逐漸靠近 8。下方動畫逐項比較遞迴值與閉式解。',
-      '來源 Example 3-2-2 的讀取距離表（下表）也是一階遞迴的情境：讀頭每移動一個軌道，距離就增加或減少 1。（表格為投影片文字取出）'
+      '例子：a₀=10、aₙ = 0.5·aₙ₋₁ + 4，閉式解 aₙ = 8 + 2·(0.5)ⁿ，數列由 10, 9, 8.5, 8.25, … 逐漸靠近 8。下方動畫逐項比較遞迴值與閉式解。'
     ],
     glossary:[
       {term:'一階遞迴關係式',def:'第 n 項只由第 n−1 項決定的遞迴式，例如 aₙ = r·aₙ₋₁ + c。'},
@@ -361,8 +471,6 @@ Shell.mount({
       {term:'展開法（unfolding）',def:'把遞迴式一層層代入，直到看出規律並得到閉式解。'},
       {term:'收斂',def:'數列隨 n 增大而越來越接近某個固定值。'}
     ],
-    table:{caption:'Example 3-2-2：磁碟讀取距離（來源→目標 軌道）', head:['來源\\目標','1','2','3','4','5'],
-      rows:[['1','0','1','2','3','4'],['2','1','0','1','2','3'],['3','2','1','0','1','2'],['4','3','2','1','0','1'],['5','4','3','2','1','0']], hi:[]},
     cases:[{title:'日常情境：每月餘額與固定存入',text:[
       '每月初把上個月餘額的一半保留，再存入 4 萬元。設第 0 個月餘額為 10 萬元，則 aₙ = 0.5·aₙ₋₁ + 4。',
       '閉式解說明長期餘額會穩定在 8 萬元附近：一階遞迴的收斂，就是「一半被消掉、一半固定補進」的平衡結果。'
@@ -387,6 +495,39 @@ Shell.mount({
             c.append(svg);
           }});
       }
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 7b. 例 3-2-2：磁碟讀取距離 ===== */
+  { id:'example-3-2-2', title:'例 3-2-2：磁碟讀取距離',
+    desc:[
+      '投影片題目：電腦從磁碟機讀資料時，磁碟上有多個軌道（track），讀頭（read head）必須在軌道之間移動。下表列出「來源軌道」到「目的軌道」的距離。',
+      '由表格可歸納規律：距離 = |來源 − 目的|。對角線為 0（不必移動），離對角線越遠，讀頭要移動的軌道數越多。（這是從表格歸納的規律，投影片未明寫公式。）',
+      '投影片只有題幹與表格，題目要求的問句未在文字中取出。'
+    ],
+    glossary:[
+      {term:'軌道（track）',def:'磁碟上的同心圓，資料記錄在不同軌道上。'},
+      {term:'讀頭（read head）',def:'在軌道之間移動並讀取資料的元件。'},
+      {term:'距離表',def:'列出所有兩兩之間距離的表格，這裡是軌道之間的移動數。'}
+    ],
+    table:{caption:'來源 → 目的 軌道距離', head:['來源 \\ 目的','1','2','3','4','5'],
+      rows:[['1','0','1','2','3','4'],['2','1','0','1','2','3'],['3','2','1','0','1','2'],['4','3','2','1','0','1'],['5','4','3','2','1','0']], hi:[]},
+    cases:[{title:'日常情境：唱機的唱臂',text:[
+      '唱臂要從一圈紋路移到另一圈，移動距離就是中間隔了幾圈。磁碟讀頭移動的道理相同。'
+    ]}],
+    build(stage,ctx){
+      const steps=[];
+      for(let r=1;r<=5;r++){
+        const dists=[1,2,3,4,5].map(j=>Math.abs(r-j));
+        steps.push({caption:`來源軌道 ${r}：到軌道 1～5 的距離為 ${dists.join('、')}`,run(c){
+          cellRow(c,dists,dists.map((_,i)=>i===r-1?'cur':''),['1','2','3','4','5']);
+          c.append(ctx.el('div',{style:'font-family:"JetBrains Mono",monospace;padding:6px 10px;font-size:15px;'},`距離 = |${r} − 目的軌道|，自己到自己為 0`));
+        }});
+      }
+      steps.push({caption:'規律：距離 = |來源 − 目的|，對角線為 0，表格對稱',run(c){
+        c.append(ctx.el('div',{style:'font-family:"JetBrains Mono",monospace;padding:6px 10px;font-size:15px;line-height:1.7;'},'對稱：來源 i 到目的 j 的距離 = 來源 j 到目的 i 的距離。'));
+      }});
       ctx.stepper(steps);
     }
   },
@@ -425,6 +566,96 @@ Shell.mount({
             c.append(tbl);
           }});
       }
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 8b. 二階遞迴例題（延伸，自編） ===== */
+  { id:'second-order-example', title:'二階遞迴例題（延伸練習）',
+    desc:[
+      '以下為自編的延伸例題。原投影片的 Example 3-2-1、3-2-3、3-2-4 只有標題、文字未取出，因此這裡不沿用其內容，僅練習二階線性遞迴的解法。',
+      '題目：aₙ = 5·aₙ₋₁ − 6·aₙ₋₂，初值 a₀ = 0、a₁ = 1，求閉式解並以遞迴值驗算。',
+      '解法：特徵方程式 x² − 5x + 6 = 0 → 特徵根 2 與 3 → 通解 aₙ = α·2ⁿ + β·3ⁿ → 代入初值解出 α、β。'
+    ],
+    glossary:[
+      {term:'特徵根',def:'特徵方程式的解，決定閉式解中的底數。'},
+      {term:'待定係數',def:'閉式解中的 α、β，由初值 a₀、a₁ 解出。'},
+      {term:'驗算',def:'把閉式解代回遞迴式或逐項比對，確認兩者相同。'}
+    ],
+    table:{caption:'驗算 aₙ = 3ⁿ − 2ⁿ', head:['n','0','1','2','3','4'],
+      rows:[['遞迴 aₙ','0','1','5','19','65'],['3ⁿ − 2ⁿ','0','1','5','19','65']], hi:[]},
+    cases:[{title:'延伸說明',text:[
+      '本頁例題為自編，用來練習「特徵方程式 → 通解 → 代初值」的標準流程，與原投影片的例題編號無對應。'
+    ]}],
+    build(stage,ctx){
+      const FONT='font-family:"JetBrains Mono",monospace;';
+      const P=(c,t)=>c.append(ctx.el('div',{style:FONT+'padding:6px 10px;font-size:15px;line-height:1.7;'},t));
+      const A=[0,1]; for(let n=2;n<=5;n++) A[n]=5*A[n-1]-6*A[n-2];
+      const steps=[
+        {caption:'第 1 步：特徵方程式 x² − 5x + 6 = 0，因式分解為 (x−2)(x−3) = 0',run(c){ P(c,'特徵根 r₁ = 2、r₂ = 3'); }},
+        {caption:'第 2 步：通解 aₙ = α·2ⁿ + β·3ⁿ',run(c){ P(c,'α、β 待由初值決定'); }},
+        {caption:'第 3 步：代入 a₀ = 0 得 α + β = 0；代入 a₁ = 1 得 2α + 3β = 1',run(c){ P(c,'解聯立：β = 1、α = −1'); }},
+        {caption:'第 4 步：閉式解 aₙ = 3ⁿ − 2ⁿ',run(c){ P(c,'a₀ = 1 − 1 = 0 ✓；a₁ = 3 − 2 = 1 ✓'); }}
+      ];
+      for(let n=2;n<=5;n++){
+        steps.push({caption:`驗算 n=${n}：a${n} = 5·a${n-1} − 6·a${n-2} = 5·${A[n-1]} − 6·${A[n-2]} = ${A[n]}；3^${n} − 2^${n} = ${Math.pow(3,n)-Math.pow(2,n)}`,run(c){
+          const tbl=ctx.el('table',{class:'tbl'});
+          tbl.append(ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'n'),ctx.el('th',null,'遞迴 aₙ'),ctx.el('th',null,'3ⁿ − 2ⁿ'),ctx.el('th',null,'相符'))));
+          const body=ctx.el('tbody'); tbl.append(body);
+          for(let i=0;i<=n;i++){
+            const cf=Math.pow(3,i)-Math.pow(2,i);
+            body.append(ctx.el('tr',{class:i===n?'hi':''},ctx.el('td',null,String(i)),ctx.el('td',null,String(A[i])),ctx.el('td',null,String(cf)),ctx.el('td',null,cf===A[i]?'✓':'✗')));
+          }
+          c.append(tbl);
+        }});
+      }
+      ctx.stepper(steps);
+    }
+  },
+
+  /* ===== 9a. 演算法分析：好演算法的標準 ===== */
+  { id:'algorithm-analysis', title:'演算法分析：好演算法的標準',
+    desc:[
+      '前面的例子（遞迴、閉式解）顯示：同一個任務可以有很多種演算法，但有些比較快。投影片的問題是：什麼是好的演算法？一般而言，演算法應該：(1) 盡可能快，沒有人喜歡等待；(2) 盡可能精簡，不要佔用太多記憶體。',
+      '因此分析演算法時，要量測兩種成本：時間複雜度（time complexity）與空間複雜度（space complexity）。',
+      '時間複雜度描述步數隨輸入大小 n 的成長方式；下一個概念「序列搜尋 vs 二分搜尋」就是用比較次數來比較時間複雜度的例子。'
+    ],
+    glossary:[
+      {term:'時間複雜度',def:'演算法執行步數隨輸入大小 n 增加的成長趨勢。'},
+      {term:'空間複雜度',def:'演算法所需記憶體隨輸入大小 n 增加的成長趨勢。'},
+      {term:'快（as fast as possible）',def:'執行時間越短越好。'},
+      {term:'精簡（as compact as possible）',def:'占用的記憶體越少越好。'}
+    ],
+    cases:[{title:'日常情境：找一本書',text:[
+      '在一堆沒排序的書中找一本書，只能一本一本翻，時間與書的數量成正比；若書已依書名排序，就能用對半找快速定位。兩種做法都找得到，但花的時間不同。'
+    ]}],
+    build(stage,ctx){
+      const FONT='font-family:"JetBrains Mono",monospace;';
+      const P=(c,t)=>c.append(ctx.el('div',{style:FONT+'padding:6px 10px;font-size:15px;line-height:1.7;'},t));
+      const rows=[[8,8,3],[16,16,4],[32,32,5],[64,64,6],[128,128,7],[1024,1024,10]];
+      const steps=[
+        {caption:'好的演算法的兩個標準：快（時間）與精簡（空間）',run(c){
+          P(c,'快：時間複雜度要低，沒有人喜歡等待。');
+          P(c,'精簡：空間複雜度要低，不要佔用太多記憶體。');
+        }}
+      ];
+      rows.forEach(([n,lin,lg],k)=>{
+        steps.push({caption:`時間複雜度：n = ${n} 時，序列搜尋最壞 ${lin} 次，二分搜尋約 ${lg} 次`,run(c){
+          const tbl=ctx.el('table',{class:'tbl'});
+          tbl.append(ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'資料量 n'),ctx.el('th',null,'序列搜尋（最壞）'),ctx.el('th',null,'二分搜尋（約 log₂n）'))));
+          const body=ctx.el('tbody'); tbl.append(body);
+          rows.slice(0,k+1).forEach(([nn,l1,l2],i)=>body.append(ctx.el('tr',{class:i===k?'hi':''},ctx.el('td',null,String(nn)),ctx.el('td',null,String(l1)),ctx.el('td',null,String(l2)))));
+          c.append(tbl);
+        }});
+      });
+      steps.push({caption:'空間複雜度：除了輸入資料外，演算法額外需要的記憶體',run(c){
+        P(c,'例：遞迴呼叫會占用呼叫堆疊（call stack），遞迴深度為 n 時約需 n 層的空間。');
+        P(c,'因此分析時也要看「額外記憶體」，不只看執行步數。');
+      }});
+      steps.push({caption:'總結：分析演算法 = 量測時間與空間，比較哪一種成長得比較慢',run(c){
+        P(c,'時間複雜度：序列搜尋與資料量成正比，二分搜尋約為 log₂n。');
+        P(c,'更快的方法（如更進階的演算法）會在演算法與資料結構課程中學習。');
+      }});
       ctx.stepper(steps);
     }
   },

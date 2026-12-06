@@ -60,8 +60,8 @@ const cyStyle=[
 // ---------- page ----------
 Shell.mount({chapter:'Chapter 5 · 關係與函數', num:'05', title:'關係、函數與矩陣',
   lead:'關係描述元素之間的連結，函數是「每個輸入恰有一個輸出」的特例；本章也介紹閉包、偏序、拓樸排序、模運算、RSA 與矩陣乘法。',
-  chips:[{t:'10 個概念'},{t:'入門',c:'c2'},{t:'含 Cytoscape / D3',c:'c3'}],
-  stats:[{k:'概念數',v:'10'},{k:'圖論圖形',v:'2'}],
+  chips:[{t:'14 個概念'},{t:'入門',c:'c2'},{t:'含 Cytoscape / D3',c:'c3'}],
+    stats:[{k:'概念數',v:'14'},{k:'圖論圖形',v:'3'}],
   indexHref:'index.html',
   prevHref:'04-ch4-sets-counting-probability.html', prevTitle:'Chapter 4 集合、計數與機率',
   nextHref:'06-ch6-graphs-trees.html', nextTitle:'Chapter 6 圖與樹'
@@ -419,7 +419,7 @@ Shell.mount({chapter:'Chapter 5 · 關係與函數', num:'05', title:'關係、�
  desc:[
   'a mod n 表示 a 除以 n 的餘數 r，滿足 a = qn + r 且 0 ≤ r < n。例如 10 mod 3 = 1，時鐘 12 小時制也是 mod 12 的運算。負數要調整：(−1) mod 26 = 25。來源投影片的 mod 圖例為圖片，此例為教科書內容。',
   '凱撒加密把每個字母往後移 k 位，並在字母表內循環：c = (p + k) mod 26，解密為 p = (c − k) mod 26。它是一種替換密碼，金鑰 k 必須保密，因此屬於私密金鑰（private key）加密。',
-  '因為只有 25 種可能的金鑰（1 到 25），最簡單的破解方法就是逐一嘗試全部金鑰（課堂作業的提示）。下方可調整金鑰、輸入文字並嘗試暴力破解。'],
+  '課堂練習（Coding Lesson）：寫一個 CaesarCipher(字串, 金鑰)，再加上第三個參數 "encrypt" 或 "decrypt"。金鑰只有 1 到 25，因此最簡單的破解方法就是逐一嘗試全部金鑰（課堂作業的提示）。下方可調整金鑰、輸入文字並嘗試暴力破解。'],
  glossary:[{term:'模運算 mod',def:'取除以 n 的餘數。'},{term:'同餘',def:'a 與 b 除以 n 餘數相同，記作 a ≡ b (mod n)。'},{term:'凱撒加密',def:'每個字母移動固定位數的替換式加密。'},{term:'替換密碼',def:'把明文每個字元替換成另一個字元的加密方式。'},{term:'私密金鑰加密',def:'加解密使用同一把必須保密的金鑰。'}],
  cases:[{title:'日常情境：12 小時制時鐘',text:['現在是 10 點，8 小時後是幾點？答案是 (10 + 8) mod 12 = 6 點。','時鐘的循環正是模運算：數字在 0 到 11 之間循環，超過就從頭算。']}],
  build(stage,ctx){
@@ -565,6 +565,221 @@ Shell.mount({chapter:'Chapter 5 · 關係與函數', num:'05', title:'關係、�
   steps.push({caption:'矩陣加法：同形狀才能相加，例 [[1,2],[3,4]] + [[0,1],[1,0]] = [[1,3],[4,4]]',run:c=>c.append(row(tbl([[1,2],[3,4]]),E('span',null,'+'),tbl([[0,1],[1,0]]),E('span',null,'='),tbl([[1,3],[4,4]])))});
   steps.push({caption:'不合法：A·A 中 A 是 2×3，左邊的行數 3 ≠ 右邊的列數 2，所以 AA 沒有定義。',run:c=>c.append(row(tbl(A),E('span',null,'×'),tbl(A),E('span',null,'→ 無定義'))),});
   ctx.stepper(steps);
+ }},
+
+// 11 -----------------------------------------------------------------
+{id:'er-relational', title:'ER 圖與關聯式資料庫',
+ desc:[
+  'ER 模型（entity–relationship model）描述特定領域中彼此相關的事物。基本元件有三種：實體（entity）畫成矩形，可以是一個人、一群人、一台伺服器或一首歌；關係（relationship）畫成菱形，大致相當於連接實體的「動詞」；屬性（attribute）畫成橢圓形，掛在實體或關係上。',
+  'ER 圖由台灣出身的電腦科學家陳品山（Peter Chen）於 1976 年提出。畫好 ER 圖後，就能轉換成關聯式資料庫：每個實體一張表，多對多關係另加一張表記錄配對；SQL（Structured Query Language）用來新增、讀取、更新與刪除資料庫中的資料。',
+  '投影片例子：歌手與歌曲之間的「寫（write）」是多對多關係，每首歌有一或多位作者，每位作者也有一或多首歌。下方的資料表與查詢為自編示範，用來說明轉換與 SQL 的讀取方式。'],
+ glossary:[
+  {term:'實體 entity',def:'可被辨識的事物，畫成矩形，例如 Artist、Song。'},
+  {term:'關係 relationship',def:'實體之間的連結，畫成菱形，例如 write。'},
+  {term:'屬性 attribute',def:'描述實體或關係的性質，畫成橢圓形，例如歌名。'},
+  {term:'多對多 M:N',def:'一方的每個實體可對應另一方的多個實體，反之亦然。'},
+  {term:'關聯式資料庫',def:'以表格（關聯）儲存資料，並以鍵值連結表格的資料庫。'},
+  {term:'SQL',def:'Structured Query Language，用來操作關聯式資料庫的語言。'}],
+ cases:[{title:'日常情境：學生與社團',text:['「學生」與「社團」是兩個實體，「加入」是連接它們的關係；「學號」「社團名稱」是各自的屬性。','若一位學生可加入多個社團、一個社團也有多位學生，就是多對多關係；轉成資料表時需要第三張表記錄配對。']}],
+ build(stage,ctx){
+  const erStyle=[...cyStyle,
+    {selector:'node.ent',style:{shape:'rectangle','background-color':'#a16207',width:96,height:40}},
+    {selector:'node.rel',style:{shape:'diamond','background-color':'#0f766e',width:92,height:58}},
+    {selector:'node.attr',style:{shape:'ellipse','background-color':'#64748b',width:80,height:34,'font-size':10}},
+    {selector:'edge.lab',style:{label:'data(lab)','font-size':12,'text-background-color':'#fff','text-background-opacity':1,'text-background-padding':2,color:'#111'}}];
+  const nd=(id,label,cls,x,y)=>({data:{id,label},classes:cls,position:{x,y}});
+  const ed=(a,b,lab)=>({data:{id:a+'~'+b,source:a,target:b,lab:lab||''},classes:lab?'lab':''});
+  const ENT=[nd('ART','Artist','ent',120,150),nd('SONG','Song','ent',420,150)];
+  const REL=nd('WR','write','rel',270,150);
+  const ATT=[nd('A_NAME','姓名','attr',40,50),nd('S_TITLE','歌名','attr',500,50),nd('S_LEN','長度','attr',500,250),nd('W_DATE','寫作日期','attr',270,250)];
+  const LINK=[ed('ART','WR'),ed('WR','SONG')];
+  const MULT=[ed('ART','WR','M'),ed('WR','SONG','N')];
+  const ATTL=[ed('ART','A_NAME'),ed('SONG','S_TITLE'),ed('SONG','S_LEN'),ed('WR','W_DATE')];
+  const draw=(c,els)=>{const cy=ctx.cy(c,els,erStyle,{name:'preset'}); if(cy) cy.fit(undefined,24);};
+  const mkTable=(cap,head,rows)=>E('div',null,E('p',{class:'mono'},cap),
+    E('table',{class:'tbl'},E('thead',null,E('tr',null,head.map(h=>E('th',null,h)))),
+      E('tbody',null,rows.map(r=>E('tr',null,r.map(v=>E('td',null,String(v))))))));
+  // 示範資料（自編）
+  const ERA=[['A01','小林'],['A02','王'],['A03','陳']];
+  const ERS=[['S01','夜航',210],['S02','海風',185],['S03','晨光',240]];
+  const ERW=[['A01','S01'],['A01','S02'],['A02','S02'],['A02','S03'],['A03','S03']];
+  const steps=[
+    {caption:'第 1 步：實體 entity 畫成矩形。Artist（歌手）與 Song（歌曲）是兩個實體。',run:c=>draw(c,ENT)},
+    {caption:'第 2 步：關係 relationship 畫成菱形，大致是連接實體的「動詞」：歌手 write 歌曲。',run:c=>draw(c,[...ENT,REL,...LINK])},
+    {caption:'第 3 步：多對多（M:N）。每首歌有一或多位作者，每位作者有一或多首歌，因此菱形兩側都標示多重性。',run:c=>draw(c,[...ENT,REL,...MULT])},
+    {caption:'第 4 步：屬性 attribute 以橢圓形掛在實體或關係上：歌手有姓名，歌曲有歌名與長度，寫作關係有寫作日期。',run:c=>draw(c,[...ENT,REL,...MULT,...ATT,...ATTL])},
+    {caption:'第 5 步：轉成關聯式資料庫。每個實體一張表；多對多關係需要第三張表 Write 記錄配對，其主鍵由兩個外鍵組成。',run:c=>c.append(E('div',{class:'rowflex'},
+      mkTable('Artist',['artist_id','name'],ERA),
+      mkTable('Song',['song_id','title','length_sec'],ERS),
+      mkTable('Write（配對表）',['artist_id','song_id'],ERW)))}
+  ];
+  ctx.stepper(steps);
+  // 互動：SQL 查詢
+  const out=E('div',{class:'case'});
+  const selA=E('select',{onchange:()=>runQ()},ERA.map(([id,nm])=>E('option',{value:id},id+' '+nm)));
+  function runQ(){
+    const a=selA.value;
+    const titles=ERW.filter(([x])=>x===a).map(([,s])=>ERS.find(g=>g[0]===s)[1]);
+    out.innerHTML='';
+    out.append(E('p',{class:'mono'},`SELECT s.title FROM Song s JOIN Write w ON s.song_id = w.song_id WHERE w.artist_id = '${a}';`),
+      E('p',null,'結果：'+(titles.join('、')||'無')));
+  }
+  stage.append(E('div',{class:'caption'},'互動查詢：選一位歌手，看他寫過哪些歌（JOIN 配對表）。'),
+    E('div',{class:'controls'},E('label',null,'歌手 ',selA)), out);
+  runQ();
+ }},
+
+// 12 -----------------------------------------------------------------
+{id:'permutation-cycles', title:'排列與循環表示',
+ desc:[
+  '排列 permutation 是定義域與對應域相同的雙射，也就是把 {1,…,n} 重新排列的函數。n 個元素的排列共有 n! 種。',
+  '畫成有向圖時，每個元素有一條出邊與一條入邊，沿著箭頭走會回到起點，形成一個循環（cycle）。循環表示法把每個循環寫在括號內：投影片的例子 1↔4、2↔3 可寫成 (1 4)(2 3)。長度為 1 的循環稱為不動點（fixed point）。',
+  '沒有任何不動點的排列即是錯排 dearrangement（見 5-4 Vocab Reviews）。下方可切換幾種排列，即時列出循環與是否為錯排。'],
+ glossary:[
+  {term:'排列 permutation',def:'定義域與對應域相同的雙射。'},
+  {term:'循環 cycle',def:'沿著 p 的箭頭走回起點所形成的元素序列。'},
+  {term:'循環表示法',def:'把每個循環寫在括號中，例如 (1 4)(2 3)。'},
+  {term:'不動點 fixed point',def:'滿足 p(a) = a 的元素，即長度為 1 的循環。'},
+  {term:'錯排 dearrangement',def:'沒有任何不動點的排列。'}],
+ cases:[{title:'日常情境：座位交換',text:['四個人各換到另一個人的座位，形成 1↔4、2↔3 兩對互換，就是排列 (1 4)(2 3)。','若有人留在原位，他就是不動點；若所有人都換位，就是錯排。']}],
+ build(stage,ctx){
+  const perms=[
+    {name:'投影片例子 1↔4、2↔3',p:[4,3,2,1]},
+    {name:'三元循環 1→2→3→1',p:[2,3,1,4]},
+    {name:'四元循環 1→2→3→4→1',p:[2,3,4,1]},
+    {name:'恆等排列（全不動）',p:[1,2,3,4]},
+    {name:'錯排 (1 2)(3 4)',p:[2,1,4,3]}];
+  let idx=0;
+  const cyclesOf=p=>{const seen=new Set(),out=[];for(let i=1;i<=p.length;i++){if(seen.has(i))continue;const c=[];let x=i;while(!seen.has(x)){seen.add(x);c.push(x);x=p[x-1];}out.push(c);}return out;};
+  const holder=E('div',{class:'canvas'});
+  const info=E('div',{class:'caption mono'});
+  const W=520,H=280,xa=110,xb=410,yOf=i=>40+(i-1)*56;
+  function draw(){
+    const p=perms[idx].p, n=p.length, mid='pm-'+(++UID);
+    const s=Shell.svg(W,H,{});
+    s.append(SV('defs',null,SV('marker',{id:mid,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},SV('path',{d:'M0,0L10,5L0,10z',style:'fill:var(--accent)'}))));
+    s.append(svgText('定義域',{x:xa,y:20,'text-anchor':'middle',style:'fill:var(--muted)'}));
+    s.append(svgText('對應域（同一集合）',{x:xb,y:20,'text-anchor':'middle',style:'fill:var(--muted)'}));
+    for(let i=1;i<=n;i++) s.append(SV('line',{x1:xa+20,y1:yOf(i),x2:xb-20,y2:yOf(p[i-1]),'marker-end':`url(#${mid})`,style:'stroke:var(--accent);stroke-width:2'}));
+    for(let i=1;i<=n;i++){
+      s.append(SV('circle',{cx:xa,cy:yOf(i),r:18,style:'fill:var(--card2);stroke:var(--ink2)'}));
+      s.append(svgText(String(i),{x:xa,y:yOf(i)+5,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'}));
+      s.append(SV('circle',{cx:xb,cy:yOf(i),r:18,style:'fill:var(--card2);stroke:var(--ink2)'}));
+      s.append(svgText(String(i),{x:xb,y:yOf(i)+5,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'}));
+    }
+    holder.innerHTML=''; holder.append(s);
+    const cyc=cyclesOf(p);
+    const nonTriv=cyc.filter(c=>c.length>1), fixed=cyc.filter(c=>c.length===1).map(c=>c[0]);
+    const rep=nonTriv.map(c=>'('+c.join(' ')+')').join('')||'無（恆等排列）';
+    info.innerHTML='';
+    info.append(E('p',null,'對應：'+p.map((v,i)=>(i+1)+'→'+v).join('，')),
+      E('p',null,'循環表示：'+rep),
+      E('p',null,'不動點：'+(fixed.join(', ')||'無')),
+      E('p',null,(fixed.length===0?'✓ ':'✗ ')+'錯排（沒有任何不動點）：'+(fixed.length===0?'是':'否')),
+      E('p',null,`排列總數：${n}! = ${fact(n)}`));
+  }
+  stage.append(E('div',{class:'controls'},perms.map((pp,k)=>Shell.btn(pp.name,()=>{idx=k;draw();}))));
+  stage.append(E('div',{class:'caption'},'點擊按鈕切換排列。左欄為定義域，右欄為對應域（同一集合 {1,…,n}）。'), holder, info);
+  draw();
+ }},
+
+// 13 -----------------------------------------------------------------
+{id:'routing-number', title:'銀行 Routing Number 檢查碼',
+ desc:[
+  '美國銀行的 routing number（ABA 銀行號碼）由 9 位數字組成，最後一位 d9 是檢查碼。依序以權重 3、7、1 循環乘上 d1 到 d9，加總後必須是 10 的倍數，用來偵測打錯的數字。',
+  '公式：3(d1 + d4 + d7) + 7(d2 + d5 + d8) + (d3 + d6 + d9) ≡ 0 (mod 10)。已知前 8 位時，d9 = (10 − S mod 10) mod 10，其中 S = 3(d1 + d4 + d7) + 7(d2 + d5 + d8) + (d3 + d6)。',
+  '投影片此頁只有標題，這裡的公式與示範屬於教科書的 ABA 檢查碼規則，不是來源投影片的內容。示範號碼 021000021 依此公式通過檢查。'],
+ glossary:[
+  {term:'Routing number',def:'美國銀行用來辨識金融機構的 9 位數字（ABA 號碼）。'},
+  {term:'檢查碼 check digit',def:'附加在末尾、用來偵測輸入錯誤的一位數字。'},
+  {term:'權重 weight',def:'每一位乘上的係數，此處為 3、7、1 循環。'},
+  {term:'模 10',def:'加權總和除以 10 的餘數；合法條件是餘數為 0。'}],
+ cases:[{title:'日常情境：打錯一位數字',text:['把 021000021 誤打成 031000021，加權總和增加 7，不再是 10 的倍數，系統就能拒絕這個號碼。','台灣身分證字號的最後一碼也是檢查碼，設計原理相似（權重不同）。']}],
+ build(stage,ctx){
+  const W=[3,7,1,3,7,1,3,7,1];
+  const sumW=ds=>ds.reduce((s,d,i)=>s+d*W[i],0);
+  const checkD=first8=>(10-sumW(first8)%10)%10;
+  const grid=(head,rows)=>E('table',{class:'tbl'},E('thead',null,E('tr',null,head.map(h=>E('th',null,h)))),
+    E('tbody',null,rows.map(r=>E('tr',null,r.map(v=>E('td',null,String(v)))))));
+  const steps=[
+    {caption:'第 1 步：9 位數字 d1…d9，權重依序循環為 3、7、1。',run:c=>c.append(grid(['位置','d1','d2','d3','d4','d5','d6','d7','d8','d9'],[['權重',...W]]))},
+    {caption:'第 2 步：分三組加總。以 021000021 為例：d1+d4+d7 = 0，d2+d5+d8 = 4，d3+d6+d9 = 2。',run:c=>c.append(grid(['組','數字和','權重','乘積'],[['d1, d4, d7',0,3,0],['d2, d5, d8',4,7,28],['d3, d6, d9',2,1,2]]),E('p',{class:'mono'},'加權總和 = 0 + 28 + 2 = 30'))},
+    {caption:'第 3 步：30 mod 10 = 0，符合規則，所以 021000021 通過檢查。',run:c=>c.append(E('p',{class:'mono'},'30 mod 10 = 0 ✓ 有效'))},
+    {caption:'第 4 步：若把 d2 誤打成 3（031000021），加權總和增加 7×1 = 7，變成 37；37 mod 10 = 7 ≠ 0，檢查失敗。',run:c=>c.append(E('p',{class:'mono'},'37 mod 10 = 7 ≠ 0 ✗ 偵測到錯誤'))},
+    {caption:'第 5 步：反推檢查碼。前 8 位 02100002 的加權和為 29，所以 d9 應為 (10 − 9) mod 10 = 1。',run:c=>c.append(E('p',{class:'mono'},'S = 29 ⇒ d9 = (10 − 9) mod 10 = 1'))}
+  ];
+  ctx.stepper(steps);
+  const holder=E('div',{class:'canvas'});
+  const inp=E('input',{type:'text',value:'021000021',maxlength:9,style:'width:130px',oninput:()=>draw()});
+  function draw(){
+    holder.innerHTML='';
+    const raw=inp.value.trim();
+    if(!/^\d{9}$/.test(raw)){holder.append(E('p',null,`請輸入 9 位數字（目前 ${raw.length} 個字元）`));return;}
+    const ds=[...raw].map(Number), total=sumW(ds), ok=total%10===0;
+    holder.append(grid(['位置','數字','權重','乘積'],ds.map((d,i)=>['d'+(i+1),d,W[i],d*W[i]])),
+      E('div',{class:'case'},E('div',{class:'ct'},(ok?'✓ 通過檢查':'✗ 檢查失敗')+'：加權總和 = '+total),
+        E('p',{class:'mono'},`${total} mod 10 = ${total%10}，${ok?'符合規則':'不等於 0，數字可能有誤'}`)),
+      E('p',{class:'mono'},`只看前 8 位時，d9 應為 ${checkD(ds.slice(0,8))}`));
+  }
+  stage.append(E('div',{class:'caption'},'下方可輸入任意 9 位數字，檢查是否通過。'),
+    E('div',{class:'controls'},E('label',null,'輸入號碼 ',inp)), holder);
+  draw();
+ }},
+
+// 14 -----------------------------------------------------------------
+{id:'isbn-check', title:'ISBN 檢查碼（10 位與 13 位）',
+ desc:[
+  'ISBN-10 有 10 位，第 10 位是檢查碼，可為 0 到 9 或 X（代表 10）。第 i 位乘以權重 11 − i（即 10, 9, …, 1），加總後必須是 11 的倍數。',
+  'ISBN-13 有 13 位，權重依序為 1、3 交替，加總必須是 10 的倍數。檢查碼 c = (10 − S mod 10) mod 10，其中 S 為前 12 位的加權和。',
+  '投影片 Example 5-6-1 的答案：ISBN-10 0-394-80001-X 的 x = X（即 10）；ISBN-13 978-0-394-80001-X 的 x = 1。下方逐步計算，並可輸入任意號碼檢查。'],
+ glossary:[
+  {term:'ISBN',def:'國際標準書號，用來識別一本書（一個版本）。'},
+  {term:'檢查碼 check digit',def:'附加在末尾、用來偵測輸入錯誤的一位數字。'},
+  {term:'權重 weight',def:'每一位乘上的係數：ISBN-10 為 10 到 1，ISBN-13 為 1、3 交替。'},
+  {term:'模 11 與模 10',def:'ISBN-10 合法條件是加權和 mod 11 = 0；ISBN-13 是 mod 10 = 0。'},
+  {term:'X',def:'ISBN-10 檢查碼中代表數值 10 的字元。'}],
+ cases:[{title:'日常情境：書號打錯',text:['把 ISBN-13 的一位數字打錯，加權和就不再是 10 的倍數，系統能立刻發現錯誤。','ISBN-10 的檢查碼可能是 X，所以輸入時不能假設末位一定是數字。']}],
+ build(stage,ctx){
+  const sumWts=(vals,wts)=>vals.reduce((a,v,i)=>a+v*wts[i],0);
+  const w10=n=>Array.from({length:n},(_,i)=>10-i);
+  const w13=n=>Array.from({length:n},(_,i)=>i%2?3:1);
+  const grid=(head,rows)=>E('table',{class:'tbl'},E('thead',null,E('tr',null,head.map(h=>E('th',null,h)))),
+    E('tbody',null,rows.map(r=>E('tr',null,r.map(v=>E('td',null,String(v)))))));
+  const steps=[
+    {caption:'例題 1（ISBN-10）0-394-80001-X：前 9 位 0,3,9,4,8,0,0,0,1 乘權重 10 到 2，總和為 177。',
+     run:c=>c.append(grid(['項目','1','2','3','4','5','6','7','8','9'],[['數字',0,3,9,4,8,0,0,0,1],['權重',10,9,8,7,6,5,4,3,2],['乘積',0,27,72,28,48,0,0,0,2]]),E('p',{class:'mono'},'合計 177；177 mod 11 = 1'))},
+    {caption:'第 10 位權重為 1，要使 177 + x ≡ 0 (mod 11)，得 x ≡ 10，所以 x = X。',
+     run:c=>c.append(E('p',{class:'mono'},'177 + 1·x ≡ 0 (mod 11) ⇒ x = 10 ⇒ X ✓（驗證：177 + 10 = 187 = 11 × 17）'))},
+    {caption:'例題 2（ISBN-13）978-0-394-80001-X：前 12 位 9,7,8,0,3,9,4,8,0,0,0,1 以 1、3 交替加權，總和為 99。',
+     run:c=>c.append(grid(['項目',...Array.from({length:12},(_,i)=>String(i+1))],[['數字',9,7,8,0,3,9,4,8,0,0,0,1],['權重',...w13(12)],['乘積',9,21,8,0,3,27,4,24,0,0,0,3]]),E('p',{class:'mono'},'合計 99；99 mod 10 = 9'))},
+    {caption:'檢查碼 x = (10 − 9) mod 10 = 1。答案：ISBN-13 的 x = 1（驗證：99 + 1 × 1 = 100，是 10 的倍數）。',
+     run:c=>c.append(E('p',{class:'mono'},'x = (10 − 9) mod 10 = 1 ✓'))}
+  ];
+  ctx.stepper(steps);
+  let mode=10;
+  const holder=E('div',{class:'canvas'});
+  const inp=E('input',{type:'text',value:'039480001X',maxlength:17,style:'width:170px',oninput:()=>draw()});
+  function draw(){
+    holder.innerHTML='';
+    const raw=inp.value.toUpperCase().replace(/[\s-]/g,'');
+    const len=mode===10?10:13;
+    if(raw.length!==len){holder.append(E('p',null,`請輸入 ${len} 個字元（${mode===10?'最後一位可為 X':'全部為數字'}）；目前 ${raw.length} 個`));return;}
+    if(!(mode===10?/^[0-9]{9}[0-9X]$/:/^[0-9]{13}$/).test(raw)){holder.append(E('p',null,'格式錯誤：ISBN-10 只有最後一位可以是 X；ISBN-13 全部為數字'));return;}
+    const vals=[...raw].map(ch=>ch==='X'?10:+ch);
+    const wts=mode===10?w10(len):w13(len);
+    const total=sumWts(vals,wts), mod=mode===10?11:10, ok=total%mod===0;
+    const bodySum=sumWts(vals.slice(0,-1),wts.slice(0,-1));
+    const cd=mode===10?((11-bodySum%11)%11):((10-bodySum%10)%10);
+    holder.append(grid(['項目',...vals.map((_,i)=>String(i+1))],[['數字',...raw],['權重',...wts],['乘積',...vals.map((v,i)=>v*wts[i])]]),
+      E('div',{class:'case'},E('div',{class:'ct'},(ok?'✓ 通過檢查':'✗ 檢查失敗')+'：加權總和 = '+total),
+        E('p',{class:'mono'},`${total} mod ${mod} = ${total%mod}，${ok?'符合規則':'不符合，應為 '+mod+' 的倍數'}`)),
+      E('p',{class:'mono'},`只看前 ${len-1} 位時，檢查碼應為 ${mode===10&&cd===10?'X':cd}`));
+  }
+  const btn10=Shell.btn('ISBN-10',()=>{mode=10;inp.value='039480001X';draw();});
+  const btn13=Shell.btn('ISBN-13',()=>{mode=13;inp.value='9780394800011';draw();});
+  stage.append(E('div',{class:'caption'},'互動檢查：選擇格式並輸入號碼（可含連字號，會自動移除）。'),
+    E('div',{class:'controls'},btn10,btn13,E('label',null,'號碼 ',inp)), holder);
+  draw();
  }}
 ]);
 </script></body></html>

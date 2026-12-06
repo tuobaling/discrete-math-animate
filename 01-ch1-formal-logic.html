@@ -88,12 +88,88 @@ LG.equiv=function(ctx,title,a,b){
     ctx.el('p',{class:'lg-verdict'},same?'✓ 每一列都相同 → 邏輯等價（≡）':'✗ 有不同列 → 不等價'));
 };
 
+// Plain table helper: head = array of strings, rows = array of arrays.
+LG.dtable=function(ctx,head,rows){
+  return ctx.el('table',{class:'tbl'},
+    ctx.el('thead',null,ctx.el('tr',null,head.map(function(h){return ctx.el('th',null,h);}))),
+    ctx.el('tbody',null,rows.map(function(r){return ctx.el('tr',null,r.map(function(c){return ctx.el('td',null,String(c));}));})));
+};
+
+// Proof viewer: P = [{name, goal, note, lines:[[formula, reason], ...], verdict}].
+// Lines reveal one at a time; the last shown line is highlighted.
+LG.proofs=function(stage,ctx,P){
+  var sel=0,k=0,timer=null;
+  var pick=ctx.el('div',{class:'controls'});
+  var head=ctx.el('div');
+  var tbl=ctx.el('div');
+  var cnt=ctx.el('span',{class:'pill'});
+  var verdict=ctx.el('p',{class:'lg-verdict'});
+  function stop(){ if(timer){clearInterval(timer);timer=null;} auto.textContent='▶ 自動播放'; }
+  var prev=ctx.btn('← 上一行',function(){stop();if(k>0){k--;paint();}});
+  var next=ctx.btn('下一行 →',function(){stop();if(k<P[sel].lines.length){k++;paint();}},'primary');
+  var all=ctx.btn('全部顯示',function(){stop();k=P[sel].lines.length;paint();});
+  var auto=ctx.btn('▶ 自動播放',function(){
+    if(timer){stop();return;}
+    if(k>=P[sel].lines.length) k=0;
+    auto.textContent='⏸ 暫停';
+    timer=setInterval(function(){
+      if(k<P[sel].lines.length){k++;paint();}
+      if(k>=P[sel].lines.length) stop();
+    },1400);
+  });
+  var reset=ctx.btn('⟲ 重來',function(){stop();k=0;paint();});
+  P.forEach(function(p,i){pick.append(ctx.btn(p.name,function(){stop();sel=i;k=0;paint();}));});
+  function paint(){
+    var p=P[sel],n=p.lines.length;
+    Array.prototype.forEach.call(pick.querySelectorAll('button'),function(b,i){b.classList.toggle('primary',i===sel);});
+    head.replaceChildren(ctx.el('p',{class:'lg-formula'},'結論：'+p.goal),ctx.el('p',{class:'lg-note'},p.note||''));
+    tbl.replaceChildren(ctx.el('table',{class:'tbl'},
+      ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'行'),ctx.el('th',null,'敘述'),ctx.el('th',null,'理由'))),
+      ctx.el('tbody',null,p.lines.slice(0,k).map(function(x,i){return ctx.el('tr',{class:i===k-1?'hi':''},
+        ctx.el('td',null,String(i+1)),ctx.el('td',null,x[0]),ctx.el('td',null,x[1]));}))));
+    cnt.textContent='步驟 '+k+' / '+n;
+    prev.disabled=k===0; next.disabled=k>=n;
+    verdict.textContent=k>=n?'✓ '+p.verdict:'';
+  }
+  // controls sit above the table: 例題選擇 → 操作列 → 結論/說明 → 表格 → 結果
+  stage.append(pick,
+    ctx.el('div',{class:'controls'},prev,next,all,auto,reset,cnt),
+    head,tbl,verdict);
+  paint();
+};
+
 function TF(x){return x?'T':'F';}
 
 Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯', lead:'用符號描述「真」與「假」，並能從前提一步步推出結論。',
-  chips:[{t:'8 個概念'},{t:'入門',c:'c2'}], stats:[{k:'概念數',v:'8'},{k:'涵蓋章節',v:'1-1 ～ 1-4'}],
+  chips:[{t:'16 個概念'},{t:'入門',c:'c2'}], stats:[{k:'概念數',v:'16'},{k:'涵蓋章節',v:'1-1 ～ 1-4'}],
   indexHref:'index.html', nextHref:'02-ch2-proofs-number-theory.html', nextTitle:'Chapter 2 證明與數論'},
 [
+{
+  id:'chapter-overview', title:'本章導覽與學習提醒',
+  desc:[
+    '本章分四節：1-1 陳述句、符號與重言式；1-2 命題邏輯（有效論證與推導規則）；1-3 量詞與述詞；1-4 述詞邏輯（量詞的推導規則）。',
+    '學習提醒：第 8 章（布林代數與電路設計）是建立在本章之上的，請先完成第 1 章再進入第 8 章。程式設計本質上就是邏輯，本章是程式與電腦科學的基礎。'
+  ],
+  glossary:[
+    {term:'命題邏輯',def:'只處理陳述句與連接詞的邏輯（1-1、1-2）。'},
+    {term:'述詞邏輯',def:'加入述詞與量詞，處理「所有」「有些」等句子（1-3、1-4）。'}
+  ],
+  table:{caption:'本章四節', head:['節次','主題','關鍵工具'], rows:[
+    ['1-1','陳述句、符號與重言式','真值表、連接詞、重言式'],
+    ['1-2','命題邏輯','有效論證、推導規則、演繹法'],
+    ['1-3','量詞與述詞','∀、∃、翻譯、自由變數'],
+    ['1-4','述詞邏輯','UI、EI、UG、EG 與限制']], hi:[]},
+  cases:[
+    {title:'為何程式設計需要邏輯', text:['if 的條件判斷、while 的迴圈條件、布林變數的運算，用的都是本章的 ∧、∨、¬ 與真值表。','能判斷一個複合條件何時為真，才寫得出正確的分支與迴圈。']}
+  ],
+  review:[
+    '1-1 → 1-2 → 1-3 → 1-4 依序學習；第 8 章以本章為前提。',
+    '程式的條件判斷就是命題邏輯的應用。'
+  ],
+  build:function(stage,ctx){
+    stage.append(ctx.el('p',{class:'lg-note'},'學習路線：1-1 → 1-2 → 1-3 → 1-4；第 8 章請在本章完成後再閱讀。'));
+  }
+},
 {
   id:'statements-tautology', title:'1-1 陳述句、符號與重言式',
   desc:[
@@ -111,14 +187,17 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
   ],
   cases:[
     {title:'日常情境：會議通知', text:['「今天下午有會議，或者我在辦公室」：設 P＝今天下午有會議，Q＝我在辦公室，整句為 P ∨ Q。','只要其中一項成立，這句話就為真；兩項都不成立時才為假。']},
-    {title:'日常情境：天氣的重言式', text:['「今天下雨，或者今天不下雨」：設 P＝今天下雨，整句為 P ∨ ¬P。','無論天氣如何這句都為真，所以它是重言式，不需要任何資訊就能判定為真。']}
+    {title:'日常情境：天氣的重言式', text:['「今天下雨，或者今天不下雨」：設 P＝今天下雨，整句為 P ∨ ¬P。','無論天氣如何這句都為真，所以它是重言式，不需要任何資訊就能判定為真。']},
+    {title:'日常情境：辦理移民文件（∧ 與 ∨）', text:['移民局說：補件要帶護照「和」新冠檢驗報告（∧），或是「或」只帶其中一項（∨）。','若是「和」，兩樣都要帶；若是「或」，至少帶一樣即可，兩樣都沒帶才真的不行。']}
   ],
   review:[
     '陳述句：非真即假的句子；有確定的真值才算（真假未知仍可以）。',
     '五個基本符號：¬（否定）、∧（且）、∨（或）、→（蘊含）、↔（等價）。',
     '複合命題的真值由簡單命題的真值與連接詞決定；可用真值表逐列計算。',
     '重言式：所有列皆 T；矛盾：所有列皆 F；其他情況稱為可能的（非重言也非矛盾）。',
-    '否定：真值反轉；複合命題的否定要用 De Morgan 定律與蘊含、等價的否定規則。'
+    '否定：真值反轉；複合命題的否定要用 De Morgan 定律與蘊含、等價的否定規則。',
+    '否定（¬）只作用於一個陳述：¬A 讀作「A 不成立」，例如 A：Adam 身高 200cm，A′：Adam 不是 200cm 高。',
+    '合適公式（wff）：括號要成對，連接詞要夾在兩個式子之間；(A B′ → → ↔ (B A′)) 不是 wff。'
   ],
   build:function(stage,ctx){
     var items=[['5 < 10','是','可以判斷真假（真）'],
@@ -136,7 +215,8 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
     var F=[{n:'P ∨ ¬P',fn:function(p){return p||!p;}},
            {n:'P ∧ ¬P',fn:function(p){return p&&!p;}},
            {n:'P → Q',fn:function(p,q){return !p||q;}},
-           {n:'(P ∧ Q) → P',fn:function(p,q){return !(p&&q)||p;}}];
+           {n:'(P ∧ Q) → P',fn:function(p,q){return !(p&&q)||p;}},
+           {n:'(P → Q) ↔ (Q′ → P′)',fn:function(p,q){return ((!p||q)===((!(!q))||!(p)));}}];
     var canvas=ctx.el('div'), verdict=ctx.el('p',{class:'lg-verdict'});
     function pick(f){
       canvas.replaceChildren();
@@ -148,6 +228,22 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
     }
     stage.append(ctx.el('div',{class:'controls'},F.map(function(f){return ctx.btn(f.n,function(){pick(f);});})),canvas,verdict);
     pick(F[0]);
+
+    stage.append(ctx.el('h4',{class:'lg-h'},'③ 否定（¬，記作 ′）'));
+    stage.append(ctx.el('p',{class:'lg-note'},'例：A：Adam 身高 200cm；A′：Adam 不是 200cm。B：Mike 是男性；B′：Mike 不是男性。否定只把真值反轉。'));
+    var negTb=ctx.el('div');
+    ctx.truthTable(negTb,{vars:['A'],cols:[{name:'A′（Adam 不是 200cm）',fn:function(v){return !v[0];}}]});
+    stage.append(negTb);
+
+    stage.append(ctx.el('h4',{class:'lg-h'},'④ 判斷是否為合適公式（wff）'));
+    var WF=[['(A → B) ↔ (B′ → A′)',true,'括號成對，連接詞夾在兩式之間，語法正確。'],
+            ['(A B′ → → ↔ (B A′))',false,'A 與 B′ 之間沒有連接詞，兩個連接詞 → → 相連，語法錯誤。']];
+    WF.forEach(function(w){
+      var fb=ctx.el('span',{class:'pill'},'');
+      stage.append(ctx.el('div',{class:'controls'},ctx.el('span',{style:'flex:1'},w[0]),
+        ctx.btn('是 wff',function(){fb.textContent=(w[1]?'✓ 正確：':'✗ 不對：')+w[2];}),
+        ctx.btn('不是 wff',function(){fb.textContent=(!w[1]?'✓ 正確：':'✗ 不對：')+w[2];}),fb));
+    });
   }
 },
 {
@@ -165,7 +261,8 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
   ],
   cases:[
     {title:'日常情境：圖書館自習室', text:['進入自習室的條件是「有學生證」且「已預約座位」（∧）：設 P＝有學生證，Q＝已預約。','只有 P、Q 都成立才能進入，缺一不可。']},
-    {title:'日常情境：優惠折扣', text:['結帳時「點餐滿 500 元」或「是會員」即可享有折扣（∨）。','兩個條件都不符合時才沒有折扣；符合任一項，或兩項都符合，都有折扣。']}
+    {title:'日常情境：優惠折扣', text:['結帳時「點餐滿 500 元」或「是會員」即可享有折扣（∨）。','兩個條件都不符合時才沒有折扣；符合任一項，或兩項都符合，都有折扣。']},
+    {title:'日常情境：移民補件（∧ 與 ∨）', text:['補件規定：護照「和」檢驗報告都要（∧）；或者「或」只要一項（∨）。','同樣的文字，「和」與「或」的真值相差很大；寫規格時要先確定連接詞。']}
   ],
   build:function(stage,ctx){
     LG.binary(stage,ctx,{cols:[
@@ -179,7 +276,7 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
   desc:[
     'P → Q 讀作「若 P 則 Q」。它只在「前提 P 為真、結論 Q 為假」時為假；其餘三種情況都為真。',
     '特別注意：前提為假時，不論結論如何，整個蘊含都為真。這是最容易誤解的地方。在文氏圖上，P → Q 為假的區域只有「在 P 圓內、卻在 Q 圓外」的部分，其他區域都為真。',
-    '下方的 Venn 圖與真值表同步：選擇一種真值組合，即可看到它是否為反例。來源投影片 21–22 的契約例子會在情境中說明這種設定的用途。'
+    '下方的 Venn 圖與真值表同步：選擇一種真值組合，即可看到它是否為反例。下方的契約情境說明這種設定的用途（投影片 21–22）。'
   ],
   glossary:[
     {term:'蘊含 →',def:'「若 P 則 Q」：只有前提真、結論假時為假。'},
@@ -188,7 +285,12 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
     {term:'反例',def:'使蘊含為假的真值組合（P 真、Q 假）。'}
   ],
   cases:[
-    {title:'日常情境：迪士尼契約', text:['來源投影片 21 的題目文字缺漏，此情境依投影片 22 的解答重建（來源投影片為圖片，此例為教科書內容）。','設 A＝Mike 沒通過離散數學期末考，B＝爸爸帶他去迪士尼。爸爸的承諾是 A → B。','若 Mike 通過考試，則 A 為假，整句為真，爸爸並不負有帶他去的義務。這種寫法正是「聰明的契約」。']},
+    {title:'Mike 的四種情況（A：Mike 是爸爸；B：Mike 是男性）', text:[
+      'A 真、B 真：「若 Mike 是爸爸，則他是男性」→ 真。',
+      'A 真、B 假：「若 Mike 是爸爸，則他不是男性」→ 假（唯一的反例）。',
+      'A 假、B 真：「若 Mike 不是爸爸，則他是男性」→ 真（前提為假）。',
+      'A 假、B 假：「若 Mike 不是爸爸，則他不是男性」→ 真（前提為假）。']},
+    {title:'日常情境：迪士尼契約', text:['A＝Mike 沒通過離散數學期末考，B＝爸爸帶他去迪士尼。爸爸的承諾是 A → B（投影片 21）。','若 Mike 通過考試，則 A 為假，整句為真，爸爸並不負有帶他去的義務。這種寫法正是「聰明的契約」（投影片 22）。']},
     {title:'對照：把條件設成通過', text:['若設 A＝Mike 通過期末考，句子變成 A → B，即「若通過，爸爸就帶他去」。','此時 Mike 通過時 B 就必須為真，爸爸就有義務帶他去。兩種寫法的差別，完全來自前提的設定。']}
   ],
   build:function(stage,ctx){
@@ -198,23 +300,65 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
         if(p&&!q) return '反例：前提成立、結論不成立 → 整個蘊含為假（唯一的假情況）。';
         if(!p) return '前提不成立 → 不論結論如何，整體為真。';
         return '前提與結論皆成立 → 整體為真。';}});
+    stage.append(ctx.el('h4',{class:'lg-h'},'契約題：若 Mike 通過期末考，爸爸是否有義務？'));
+    var pickB=ctx.el('div',{class:'controls'}), ansP=ctx.el('p',{class:'lg-verdict'});
+    var Q=[['A：Mike 沒通過；B：爸爸帶他去（原題）','A → B；Mike 通過 ⇒ A 為假 ⇒ A → B 恆為真 ⇒ 爸爸沒有義務。'],
+           ['A：Mike 通過；B：爸爸帶他去（改寫）','A → B；Mike 通過 ⇒ A 為真 ⇒ 必須 B 為真 ⇒ 爸爸有義務。']];
+    Q.forEach(function(q){pickB.append(ctx.btn(q[0],function(){ansP.textContent=q[1];}));});
+    stage.append(pickB,ansP);
+  }
+},
+{
+  id:'converse-contrapositive', title:'1-1 A→B、B→A 與逆否命題',
+  desc:[
+    'A → B 與 B → A 不是同一件事：A → B 為真，不能推出 B → A 為真。這是常見的邏輯謬誤（投影片 18–19）。',
+    'A → B 與 B′ → A′ 等價（稱為逆否命題）：A → B ≡ A′ ∨ B ≡ B′ → A′。這個結論在數學與邏輯中非常重要，請務必記住（投影片 20）。',
+    '下方用真值表逐列驗證：A → B 與 B → A 不等價；A → B 與 B′ → A′ 等價。'
+  ],
+  glossary:[
+    {term:'逆命題',def:'把 A → B 換成 B → A。與原命題不等價。'},
+    {term:'逆否命題',def:'把 A → B 換成 B′ → A′。與原命題等價。'},
+    {term:'常見謬誤',def:'以為 A → B 為真就能推出 B → A 為真。'}
+  ],
+  cases:[
+    {title:'Mike 是爸爸 → Mike 是男性（投影片 18）', text:[
+      'A：Mike 是爸爸；B：Mike 是男性。A → B：「若 Mike 是爸爸，則他是男性」為真。',
+      'B → A：「若 Mike 是男性，則他是爸爸」不一定為真；Mike 可能只是男性而不是爸爸。因此 A → B 為真不代表 B → A 為真。']},
+    {title:'逆否命題的用法', text:['要證明「若 A 則 B」，也可以改證「若非 B 則非 A」（B′ → A′），兩者等價。','當直接證明困難時，改證逆否命題常常更容易。']}
+  ],
+  review:[
+    'A → B 與 B → A 不等價：先證 A → B 為真，不能得到 B → A 為真。',
+    'A → B ≡ B′ → A′（逆否命題）：與原命題等價，可用來改寫證明。',
+    '1-1 複習：(A → B) ↔ (B′ → A′) ↔ (A′ ∨ B) 三式等價。'
+  ],
+  build:function(stage,ctx){
+    stage.append(ctx.el('h4',{class:'lg-h'},'① A → B 與 B → A 的真值表'));
+    var tb=ctx.el('div');
+    ctx.truthTable(tb,{vars:['A','B'],cols:[
+      {name:'A → B',fn:function(v){return !v[0]||v[1];}},
+      {name:'B → A',fn:function(v){return !v[1]||v[0];}}]});
+    stage.append(tb);
+    stage.append(LG.equiv(ctx,'A → B 與 B → A（不等價）',
+      {name:'A → B',fn:function(p,q){return !p||q;}},{name:'B → A',fn:function(p,q){return !q||p;}}));
+    stage.append(LG.equiv(ctx,'A → B 與 B′ → A′（逆否命題，等價）',
+      {name:'A → B',fn:function(p,q){return !p||q;}},{name:'B′ → A′',fn:function(p,q){return q||!p;}}));
   }
 },
 {
   id:'equivalence-demorgan', title:'1-1 等價（↔）與 De Morgan 定律',
   desc:[
-    'P ↔ Q 讀作「P 若且唯若 Q」，只在 P、Q 真值相同時為真。',
-    '若兩個複合命題的真值表每一列都相同，稱為邏輯等價，記為 ≡。等價是否定的基礎：否定 ∧ 時要把 ∧ 換成 ∨，並且各自取否定（De Morgan 定律：¬(P∧Q) ≡ ¬P∨¬Q，¬(P∨Q) ≡ ¬P∧¬Q）。',
-    '蘊含與等價的否定：¬(P→Q) ≡ P∧¬Q（蘊含為假就是反例）；¬(P↔Q) ≡ P↔¬Q。下方每一組都用真值表逐列比較，兩欄一致即為等價。'
+    'P ↔ Q 讀作「P 若且唯若 Q」，只在 P、Q 真值相同時為真。等價也是 (P → Q) ∧ (Q → P) 的縮寫（投影片 11）：要證明 A ≡ B，就要證 A → B 與 B → A 都成立。',
+    '若兩個複合命題的真值表每一列都相同，稱為邏輯等價，記為 ≡。等價是否定的基礎：否定 ∧ 時要把 ∧ 換成 ∨，並且各自取否定（De Morgan 定律：(P∨Q)′ ≡ P′∧Q′，(P∧Q)′ ≡ P′∨Q′）。',
+    '蘊含與等價的否定：¬(P→Q) ≡ P∧¬Q（蘊含為假就是反例）；¬(P↔Q) ≡ P↔¬Q，也可寫成 (P∧Q′)∨(Q∧P′)（投影片 17）。下方每一組都用真值表逐列比較，兩欄一致即為等價。'
   ],
   glossary:[
     {term:'等價 ↔ / ≡',def:'兩式真值表完全相同。'},
-    {term:'De Morgan 定律',def:'¬(P∧Q) ≡ ¬P∨¬Q；¬(P∨Q) ≡ ¬P∧¬Q。'},
+    {term:'De Morgan 定律',def:'(P∧Q)′ ≡ P′∨Q′；(P∨Q)′ ≡ P′∧Q′。'},
     {term:'蘊含的否定',def:'¬(P→Q) ≡ P∧¬Q。'},
-    {term:'等價的否定',def:'¬(P↔Q) ≡ P↔¬Q。'}
+    {term:'等價的否定',def:'¬(P↔Q) ≡ P↔¬Q ≡ (P∧Q′)∨(Q∧P′)。'}
   ],
   cases:[
-    {title:'日常情境：「不是全部都及格」', text:['老師說：「不是每個人都及格」。設 P(x) 為「x 及格」，句子為 ¬∀x P(x)。','依 De Morgan 規則，它等同「至少一人不及格」，即 ∃x ¬P(x)。兩種說法意思完全相同。']}
+    {title:'日常情境：「不是全部都及格」', text:['老師說：「不是每個人都及格」。設 P(x) 為「x 及格」，句子為 ¬∀x P(x)。','依否定規則，它等同「至少一人不及格」，即 ∃x ¬P(x)。兩種說法意思完全相同。']}
   ],
   build:function(stage,ctx){
     stage.append(ctx.el('h4',{class:'lg-h'},'① 等價連接詞 P ↔ Q'));
@@ -229,6 +373,10 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
       {name:'¬(P→Q)',fn:function(p,q){return !(!p||q);}},{name:'P∧¬Q',fn:function(p,q){return p&&!q;}}));
     stage.append(LG.equiv(ctx,'等價的否定：¬(P↔Q) 與 P↔¬Q',
       {name:'¬(P↔Q)',fn:function(p,q){return !(p===q);}},{name:'P↔¬Q',fn:function(p,q){return p===!q;}}));
+    stage.append(LG.equiv(ctx,'等價的否定（投影片 17 形式）：¬(P↔Q) 與 (P∧Q′)∨(Q∧P′)',
+      {name:'¬(P↔Q)',fn:function(p,q){return !(p===q);}},{name:'(P∧Q′)∨(Q∧P′)',fn:function(p,q){return (p&&!q)||(q&&!p);}}));
+    stage.append(LG.equiv(ctx,'A ↔ B 與 (A→B)∧(B→A)',
+      {name:'P↔Q',fn:function(p,q){return p===q;}},{name:'(P→Q)∧(Q→P)',fn:function(p,q){return (!p||q)&&(!q||p);}}));
     stage.append(LG.equiv(ctx,'驗證反例：P→Q 與 ¬P∨Q（應為等價）',
       {name:'P→Q',fn:function(p,q){return !p||q;}},{name:'¬P∨Q',fn:function(p,q){return !p||q;}}));
   }
@@ -292,9 +440,140 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
   }
 },
 {
+  id:'valid-argument-derivation', title:'1-2、1-4 有效論證與推導規則',
+  desc:[
+    '論證的形式是 P1 ∧ P2 ∧ … ∧ Pn → Q：前提為 P1…Pn，結論為 Q。若所有前提為真時結論必然為真，論證即為有效（valid）。推導時，每一步都要引用一條推導規則，並且規則只能單向使用（不能反過來用）。',
+    '述詞邏輯新增四條量詞規則：UI（全稱實例化）、EI（存在實例化）、UG（全稱概括）、EG（存在概括）。限制：EI 必須先於 UI，且 EI 要使用新的常數名稱；UG 只能用於任意的（未受任何假設限制的）常數。',
+    '示範：「有些植物是花；所有花都聞起來香甜；因此有些植物聞起來香甜」是有效論證。下方逐步推導，每一行的理由欄都寫明使用的規則。'
+  ],
+  table:{caption:'推導規則（教科書內容）', head:['規則','形式（前提 ⊢ 結論）','白話'], rows:[
+    ['Simplification (Simp)','P∧Q ⊢ P','合取中任一項可單獨取出'],
+    ['Conjunction (Conj)','P, Q ⊢ P∧Q','兩個已知為真的式子可合併'],
+    ['Addition (Add)','P ⊢ P∨Q','已知 P 真，可加入任何 Q'],
+    ['Modus Ponens (MP)','P, P→Q ⊢ Q','肯定前件'],
+    ['Modus Tollens (MT)','¬Q, P→Q ⊢ ¬P','否定後件'],
+    ['Hypothetical Syllogism (HS)','P→Q, Q→R ⊢ P→R','蘊含可以傳遞'],
+    ['Disjunctive Syllogism (DS)','P∨Q, ¬P ⊢ Q','排除法'],
+    ['Universal Instantiation (UI)','∀x P(x) ⊢ P(c)','全稱 → 套用到任一個體'],
+    ['Existential Instantiation (EI)','∃x P(x) ⊢ P(c)，c 為新常數','存在 → 給某個體一個新名字'],
+    ['Universal Generalization (UG)','P(c) ⊢ ∀x P(x)，c 須為任意','對任意個體都成立 → 全稱'],
+    ['Existential Generalization (EG)','P(c) ⊢ ∃x P(x)','某個體成立 → 存在'],
+    ['Commutative (comm)','P∨Q ≡ Q∨P；P∧Q ≡ Q∧P','交換律（投影片 29）'],
+    ['Associative (ass)','(P∨Q)∨R ≡ P∨(Q∨R)；(P∧Q)∧R ≡ P∧(Q∧R)','結合律（投影片 29）'],
+    ['De Morgan’s Laws','(P∨Q)′ ≡ P′∧Q′；(P∧Q)′ ≡ P′∨Q′','否定分配（投影片 29）'],
+    ['Implication (imp)','P→Q ≡ P′∨Q','蘊含改寫（投影片 29）'],
+    ['Double Negation (dn)','P ≡ (P′)′','雙重否定（投影片 29）'],
+    ['Equivalence (equ)','P↔Q ≡ (P→Q)∧(Q→P)','等價改寫（投影片 29）']], hi:[7,8,9,10]},
+  glossary:[
+    {term:'論證',def:'由前提與結論組成的推理。'},
+    {term:'有效論證',def:'前提全真時，結論必然為真。'},
+    {term:'推導規則',def:'允許從已知式子得到新式子的合法步驟。'},
+    {term:'實例化',def:'把 ∀ 或 ∃ 的變數換成某個具體常數。'},
+    {term:'概括',def:'由具體個體的性質推得 ∀ 或 ∃ 的結論。'}
+  ],
+  cases:[
+    {title:'日常情境：外送推理', text:['前提一：「若下雨，外送會延遲」（P→Q）；前提二：「現在下雨」（P）。','由 MP（肯定前件）可得結論「外送會延遲」（Q）。兩個前提都真，結論必然為真，所以這是有效論證。']},
+    {title:'示範：Mike 結婚（投影片 28）', text:['P1：若 Mike 結婚，則他的妻子必是 Jennifer。P2：Mike 在 2015 年結婚。Q：Mike 的妻子是 Jennifer。','由 P1、P2 推出 Q，這是一個簡單的推導例子；之後的推導規則可以處理更複雜的句子。']}
+  ],
+  build:function(stage,ctx){
+    var L=[
+      {n:1,f:'∃x(Pl(x) ∧ F(x))',why:'前提（有些植物是花）'},
+      {n:2,f:'∀x(F(x) → S(x))',why:'前提（所有花都聞起來香甜）'},
+      {n:3,f:'Pl(a) ∧ F(a)',why:'EI，由 1（a 為新常數）'},
+      {n:4,f:'F(a) → S(a)',why:'UI，由 2'},
+      {n:5,f:'F(a)',why:'Simp，由 3'},
+      {n:6,f:'S(a)',why:'MP，由 4、5'},
+      {n:7,f:'Pl(a)',why:'Simp，由 3'},
+      {n:8,f:'Pl(a) ∧ S(a)',why:'Conj，由 7、6'},
+      {n:9,f:'∃x(Pl(x) ∧ S(x))',why:'EG，由 8（即結論）'}
+    ];
+    var steps=L.map(function(ln,i){
+      return {caption:'第 '+ln.n+' 行：'+ln.f+'　—　'+ln.why,
+        run:function(canvas){
+          canvas.append(ctx.el('table',{class:'tbl'},
+            ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'行'),ctx.el('th',null,'敘述'),ctx.el('th',null,'理由'))),
+            ctx.el('tbody',null,L.slice(0,i+1).map(function(x){return ctx.el('tr',{class:x.n===i+1?'hi':''},
+              ctx.el('td',null,String(x.n)),ctx.el('td',null,x.f),ctx.el('td',null,x.why));}))));
+        }};
+    });
+    ctx.stepper(steps);
+  }
+},
+{
+  id:'propositional-proofs', title:'1-2 命題邏輯推導示範（投影片 30–35）',
+  desc:[
+    '以下是投影片 30–35 的例題。每一行都寫出規則與引用的行號；按「下一行」逐步推導，全部推出後顯示結論。',
+    '每個論證都已用真值表檢驗為有效。例 1-2-1 是「找出原論證」：(A′∨B′)∨C 經 De Morgan 與蘊含改寫，等價於 (A∧B)→C。'
+  ],
+  glossary:[
+    {term:'MP（肯定前件）',def:'P、P→Q ⊢ Q。'},
+    {term:'MT（否定後件）',def:'P→Q、Q′ ⊢ P′。'},
+    {term:'DS（排除法）',def:'P∨Q、P′ ⊢ Q（此處 P 可為 C′）。'}
+  ],
+  build:function(stage,ctx){
+    LG.proofs(stage,ctx,[
+      {name:'例 1-2-1',goal:'原論證為 (A∧B) → C',note:'由 (A′∨B′)∨C 還原：先把 A′∨B′ 合成 (A∧B)′，再以蘊含改寫。',
+       lines:[['(A′∨B′)∨C','題目給定的符號式'],
+              ['(A∧B)′∨C','De Morgan：A′∨B′ ≡ (A∧B)′'],
+              ['(A∧B)→C','Implication：P′∨Q ≡ P→Q']],
+       verdict:'原論證為「若 A 且 B，則 C」，即 (A∧B) → C。'},
+      {name:'例 1-2-2',goal:'D',note:'前提：(C→A)、(A′∨D)、C。',
+       lines:[['C→A','前提'],['A′∨D','前提'],['C','前提'],
+              ['A','MP：由第 1、3 行'],['A→D','Implication：由第 2 行（A′∨D ≡ A→D）'],['D','MP：由第 5、4 行']],
+       verdict:'D 可由前提推出，論證有效。'},
+      {name:'例 1-2-3',goal:'C',note:'前提：[(A∨D′)→C]、D、A。',
+       lines:[['(A∨D′)→C','前提'],['D','前提'],['A','前提'],
+              ['A∨D′','Addition（P ⊢ P∨Q）：由第 3 行'],['C','MP：由第 1、4 行']],
+       verdict:'C 可由前提推出，論證有效。'},
+      {name:'例 1-2-4',goal:'A′',note:'前提：P、Q→A′、P→Q。',
+       lines:[['P','前提'],['Q→A′','前提'],['P→Q','前提'],
+              ['Q','MP：由第 3、1 行'],['A′','MP：由第 2、4 行']],
+       verdict:'A′ 可由前提推出，論證有效。'},
+      {name:'例 1-2-5',goal:'D',note:'前提：A、B→C、(A∧B)→(D∨C′)、B。C′ 的雙重否定用於 DS。',
+       lines:[['A','前提'],['B→C','前提'],['(A∧B)→(D∨C′)','前提'],['B','前提'],
+              ['A∧B','Conj：由第 1、4 行'],['D∨C′','MP：由第 3、5 行'],['C','MP：由第 2、4 行'],
+              ['(C′)′','Double Negation：由第 7 行'],['D','DS：由第 6、8 行（P 取 C′）']],
+       verdict:'D 可由前提推出，論證有效。'}
+    ]);
+  }
+},
+{
+  id:'deduction-method', title:'1-2 演繹法（Deduction Method）',
+  desc:[
+    '演繹法：若要證明 P1∧P2∧…∧Pn → Q 有效，可把 P1…Pn 當作前提，直接推出 Q，不必另外建構真值表。',
+    '理由：[(A∧B)→C] 與 [A→(B→C)] 等價，也就是 P1∧…∧Pn→Q 與 P1∧…∧Pn−1→(Pn→Q) 等價。下方逐列驗證這個重言式（投影片 36）。',
+    '例 1-2-6：(A→B)∧(B→C) → (A→C)。把 A 當作假設，前提為 A→B、B→C、A，推出 C 即可（投影片 38）。數學家的看法是：推廣到任意多個陳述，可用遞迴證明（投影片 37，遞迴尚未在本課程教授）。'
+  ],
+  glossary:[
+    {term:'演繹法',def:'把 → 左側的條件當作前提，推出右側結論，以證明整個蘊含。'},
+    {term:'重言式',def:'所有真值組合下都為真的式子，例如 [(A∧B)→C] ↔ [A→(B→C)]。'}
+  ],
+  build:function(stage,ctx){
+    stage.append(ctx.el('h4',{class:'lg-h'},'① 驗證：[(A∧B)→C] ↔ [A→(B→C)] 是重言式'));
+    var tb=ctx.el('div');
+    var res=ctx.el('p',{class:'lg-verdict'});
+    var L=function(a,b,c){return !(a&&b)||c;}, R=function(a,b,c){return !a||(!b||c);};
+    ctx.truthTable(tb,{vars:['A','B','C'],cols:[
+      {name:'(A∧B)→C',fn:function(v){return L(v[0],v[1],v[2]);}},
+      {name:'A→(B→C)',fn:function(v){return R(v[0],v[1],v[2]);}},
+      {name:'↔',fn:function(v){return L(v[0],v[1],v[2])===R(v[0],v[1],v[2]);}}]});
+    var all8=[[1,1,1],[1,1,0],[1,0,1],[1,0,0],[0,1,1],[0,1,0],[0,0,1],[0,0,0]];
+    var ok=all8.every(function(x){return L(!!x[0],!!x[1],!!x[2])===R(!!x[0],!!x[1],!!x[2]);});
+    res.textContent=ok?'✓ 8 列全為 T → 重言式，因此演繹法成立。':'✗ 不是重言式';
+    stage.append(tb,res);
+    stage.append(ctx.el('h4',{class:'lg-h'},'② 例 1-2-6 的推導（以演繹法）'));
+    LG.proofs(stage,ctx,[
+      {name:'例 1-2-6',goal:'C（於假設 A 之下）',note:'整個論證 (A→B)∧(B→C) → (A→C) 的推導：假設 A，前提為 A→B、B→C，推出 C。',
+       lines:[['A→B','前提'],['B→C','前提'],['A','假設（演繹法：A→C 的 A）'],
+              ['B','MP：由第 1、3 行'],['C','MP：由第 2、4 行']],
+       verdict:'C 可由假設推出 → (A→B)∧(B→C) → (A→C) 有效。'}
+    ]);
+  }
+},
+{
   id:'quantifiers', title:'1-3 全稱（∀）與存在（∃）量化',
   desc:[
-    '∀x P(x) 讀作「對所有 x，P(x) 成立」；∃x P(x) 讀作「存在某個 x，使 P(x) 成立」。P(x) 稱為述詞（predicate），x 可取值的範圍稱為論域（domain）。',
+    '∀x P(x) 讀作「對所有 x，P(x) 成立」；∃x P(x) 讀作「存在某個 x，使 P(x) 成立」。P(x) 稱為述詞（predicate），x 可取值的範圍稱為論域（domain）。量化詞也可用 "for each"、"at least one" 等英文詞指稱（投影片 40、43）。',
     '全稱量化只有在論域中「每一個」都成立時才為真；存在量化只要「有一個」成立就為真。論域為空時，∀ 為真、∃ 為假（教科書的慣例）。',
     '否定時量化詞會互換：¬∀x P(x) ≡ ∃x ¬P(x)，¬∃x P(x) ≡ ∀x ¬P(x)。下方可點選每位同學的及格狀態，觀察各式真值如何變化。'
   ],
@@ -303,7 +582,7 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
     {term:'存在量化詞 ∃',def:'「存在某個」：至少一個個體成立。'},
     {term:'述詞 P(x)',def:'含有變數 x、其真假取決於 x 的敘述。'},
     {term:'論域',def:'變數 x 可以取值的全體。'},
-    {term:'自由變數',def:'沒有被任何量化詞約束的變數。'}
+    {term:'自由變數',def:'沒有被任何量化詞約束的變數（詳見下方「述詞 wff」與「量詞範圍」兩個概念）。'}
   ],
   cases:[
     {title:'日常情境：班上期末考', text:['班上 6 位同學，P(x)：x 通過期末考。「全班都及格」為 ∀x P(x)；「至少一人及格」為 ∃x P(x)。','點選名字即可切換及格狀態，觀察只要有一人不及格，「全班都及格」就變為假。']}
@@ -343,11 +622,12 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
   glossary:[
     {term:'述詞',def:'含有變數、描述性質或關係的敘述，如 D(x)：x 是狗。'},
     {term:'翻譯',def:'把自然語言句子改寫成符號邏輯式。'},
-    {term:'量化詞',def:'∀ 與 ∃，用來說明變數的範圍。'},
+    {term:'量詞',def:'∀ 與 ∃，用來說明變數的範圍。'},
     {term:'論域',def:'述詞中變數所指的對象範圍。'}
   ],
   cases:[
-    {title:'日常情境：寵物店的分類', text:['「所有狗都追兔子」：D(x)：x 是狗，R(x)：x 是兔子，C(x,y)：x 追 y。','譯為 ∀x∀y[(D(x) ∧ R(y)) → C(x,y)]：任一隻狗追任一隻兔子。若只說「有些狗追所有兔子」，則需用 ∃x 把一隻特定的狗抓出來。']}
+    {title:'日常情境：寵物店的分類', text:['「所有狗都追兔子」：D(x)：x 是狗，R(x)：x 是兔子，C(x,y)：x 追 y。','譯為 ∀x∀y[(D(x) ∧ R(y)) → C(x,y)]：任一隻狗追任一隻兔子。若只說「有些狗追所有兔子」，則需用 ∃x 把一隻特定的狗抓出來。']},
+    {title:'翻譯練習：Every dog is cute／There’s an ugly dog（投影片 45–46）', text:['「Every dog is cute」＝對所有東西：若是狗，則可愛。P(x)：x 是狗；Q(x)：x 可愛。譯為 (∀x)(P(x) → Q(x))。','「There’s an ugly dog」＝存在某東西是狗且醜。Q(x)：x 醜。譯為 (∃x)(P(x) ∧ Q(x))。∀ 配 →，∃ 配 ∧。']}
   ],
   build:function(stage,ctx){
     var EX=[
@@ -384,56 +664,164 @@ Shell.mount({chapter:'Chapter 1 · 形式邏輯', num:'01', title:'形式邏輯'
   }
 },
 {
-  id:'valid-argument-derivation', title:'1-2、1-4 有效論證與推導',
+  id:'predicate-wff-domain', title:'1-3 述詞 wff、表達式與論域',
   desc:[
-    '論證由前提與結論組成。若所有前提為真時結論必然為真，論證即為有效（valid）。推導時，每一步都要引用一條推導規則，並且規則只能單向使用（不能反過來用）。',
-    '述詞邏輯新增四條量詞規則：UI（全稱實例化）、EI（存在實例化）、UG（全稱概括）、EG（存在概括）。限制：EI 必須先於 UI，且 EI 要使用新的常數名稱；UG 只能用於任意的（未受任何假設限制的）常數。',
-    '示範：「有些植物是花；所有花都聞起來香甜；因此有些植物聞起來香甜」是有效論證。下方逐步推導，每一行的理由欄都寫明使用的規則。演繹法（Deduction Method）則是：要證明 A → B，可假設 A 為真、推出 B，再下結論 A → B。（來源投影片為圖片，推導規則表為教科書內容）'
+    '命題 wff 由陳述句、連接詞與括號組成；述詞 wff 則由述詞、量詞、連接詞與括號組成，例如 (∀x)(P(x)→Q(x)) ∧ (∀y)Q(y)（投影片 42）。',
+    '量詞加上述詞稱為表達式。若沒有給定論域，(∀x)(x>0) 既非真也非假：要先決定 x 是什麼（論域），它的真值才確定（投影片 41）。',
+    '因此「選擇論域」也就是「選擇述詞 wff 的真值」。下方可切換論域，觀察同一式子的真值如何改變（投影片 43）。'
   ],
-  table:{caption:'推導規則（教科書內容）', head:['規則','形式（前提 ⊢ 結論）','白話'], rows:[
-    ['Simplification (Simp)','P∧Q ⊢ P','合取中任一項可單獨取出'],
-    ['Conjunction (Conj)','P, Q ⊢ P∧Q','兩個已知為真的式子可合併'],
-    ['Addition (Add)','P ⊢ P∨Q','已知 P 真，可加入任何 Q'],
-    ['Modus Ponens (MP)','P, P→Q ⊢ Q','肯定前件'],
-    ['Modus Tollens (MT)','¬Q, P→Q ⊢ ¬P','否定後件'],
-    ['Hypothetical Syllogism (HS)','P→Q, Q→R ⊢ P→R','蘊含可以傳遞'],
-    ['Disjunctive Syllogism (DS)','P∨Q, ¬P ⊢ Q','排除法'],
-    ['Universal Instantiation (UI)','∀x P(x) ⊢ P(c)','全稱 → 套用到任一個體'],
-    ['Existential Instantiation (EI)','∃x P(x) ⊢ P(c)，c 為新常數','存在 → 給某個體一個新名字'],
-    ['Universal Generalization (UG)','P(c) ⊢ ∀x P(x)，c 須為任意','對任意個體都成立 → 全稱'],
-    ['Existential Generalization (EG)','P(c) ⊢ ∃x P(x)','某個體成立 → 存在']], hi:[7,8,9,10]},
   glossary:[
-    {term:'論證',def:'由前提與結論組成的推理。'},
-    {term:'有效論證',def:'前提全真時，結論必然為真。'},
-    {term:'推導規則',def:'允許從已知式子得到新式子的合法步驟。'},
-    {term:'實例化',def:'把 ∀ 或 ∃ 的變數換成某個具體常數。'},
-    {term:'概括',def:'由具體個體的性質推得 ∀ 或 ∃ 的結論。'}
+    {term:'命題 wff',def:'只由陳述句（命題字母）、連接詞與括號組成的合適公式。'},
+    {term:'述詞 wff',def:'由述詞、量詞、連接詞與括號組成的合適公式。'},
+    {term:'表達式',def:'量詞加上述詞，例如 (∀x)(x>0)；沒有論域時無真值。'}
   ],
   cases:[
-    {title:'日常情境：外送推理', text:['前提一：「若下雨，外送會延遲」（P→Q）；前提二：「現在下雨」（P）。','由 MP（肯定前件）可得結論「外送會延遲」（Q）。兩個前提都真，結論必然為真，所以這是有效論證。']}
+    {title:'日常情境：薪水是否都為正', text:['(∀x)(x>0) 中的 x 若是「過去 12 個月的薪水」，則每個值都為正，式子為真（投影片 41，第 1 種論域）。','若 x 取全體實數 R，則 0 與負數都不滿足，式子為假（第 3 種論域）。']}
   ],
   build:function(stage,ctx){
-    var L=[
-      {n:1,f:'∃x(Pl(x) ∧ F(x))',why:'前提（有些植物是花）'},
-      {n:2,f:'∀x(F(x) → S(x))',why:'前提（所有花都聞起來香甜）'},
-      {n:3,f:'Pl(a) ∧ F(a)',why:'EI，由 1（a 為新常數）'},
-      {n:4,f:'F(a) → S(a)',why:'UI，由 2'},
-      {n:5,f:'F(a)',why:'Simp，由 3'},
-      {n:6,f:'S(a)',why:'MP，由 4、5'},
-      {n:7,f:'Pl(a)',why:'Simp，由 3'},
-      {n:8,f:'Pl(a) ∧ S(a)',why:'Conj，由 7、6'},
-      {n:9,f:'∃x(Pl(x) ∧ S(x))',why:'EG，由 8（即結論）'}
+    stage.append(ctx.el('h4',{class:'lg-h'},'① 命題 wff、述詞 wff 與表達式'));
+    stage.append(LG.dtable(ctx,['式子','類型','真值狀態'],[
+      ['P ∧ ¬Q','命題 wff（只有命題字母）','依各字母的真假決定'],
+      ['(∀x)(P(x) → Q(x)) ∧ (∀y)Q(y)','述詞 wff（含量詞）','必須先給論域才有真值'],
+      ['P(x)','述詞表達式（x 為自由變數）','不是完整句子，無真值'],
+      ['(∀x)(x > 0)','量詞加述詞＝表達式','依論域決定（投影片 41）']]));
+    stage.append(ctx.el('h4',{class:'lg-h'},'② 選擇論域，看真值如何改變'));
+    var DOM=[
+      {n:'{1, 2, 3, 4}',d:[1,2,3,4]},
+      {n:'含負數與 0 的集合 {−3,…,3}（代表 R）',d:[-3,-2,-1,0,1,2,3]},
+      {n:'{6, 7, 8}',d:[6,7,8]}];
+    var sel=0, info=ctx.el('div'), bs=ctx.el('div',{class:'controls'});
+    function paint(){
+      var D=DOM[sel].d;
+      Array.prototype.forEach.call(bs.querySelectorAll('button'),function(b,i){b.classList.toggle('primary',i===sel);});
+      var all=D.every(function(x){return x>0;}), ex=D.some(function(x){return x>0&&x<5;});
+      info.replaceChildren(
+        ctx.el('p',{class:'lg-verdict'},'論域：'+DOM[sel].n),
+        LG.dtable(ctx,['x','x > 0','x > 0 ∧ x < 5'],D.map(function(x){return [x,TF(x>0),TF(x>0&&x<5)];})),
+        ctx.el('p',{class:'lg-formula'},'(∀x)(x > 0) ＝ '+TF(all)+'　　(∃x)(x > 0 ∧ x < 5) ＝ '+TF(ex)));
+    }
+    DOM.forEach(function(o,i){bs.append(ctx.btn(o.n,function(){sel=i;paint();}));});
+    stage.append(bs,info,ctx.el('p',{class:'lg-note'},'註：講義第 43 頁原文寫「若 x 取所有正整數 N，則 (∃x)(x>0 ∧ x<5) 為假」，但 x=1 即滿足 0<x<5，依定義應為真，此處依定義標示。'));
+    paint();
+  }
+},
+{
+  id:'scope-free-negation', title:'1-3 量詞範圍、自由變數與量詞否定（Bonus）',
+  desc:[
+    '量詞的範圍（scope）是量詞「作用」的那一段式子。例如 (∀x)[P(x)→Q(x)] 中，∀x 的範圍是 P(x)→Q(x)（投影片 44）。',
+    '自由變數是沒有被任何量詞約束的變數。例如 (∀x)[Q(x,y)→(∃y)R(x,y)] 中，Q(x,y) 裡的 y 不在任何量詞範圍內，因此是自由的；P(x) 中的 x 也是自由的（投影片 54）。自由變數會在 1-4 的 UG 限制中用到。',
+    '否定量詞：¬(∀x)E ≡ (∃x)¬E，¬(∃x)E ≡ (∀x)¬E。下方以「論域為實數」的例子逐步示範（Bonus，投影片 53）。'
+  ],
+  glossary:[
+    {term:'量詞範圍（scope）',def:'量詞作用到的式子範圍。'},
+    {term:'約束變數',def:'在某量詞範圍內、被該量詞綁定的變數。'},
+    {term:'自由變數',def:'不在任何量詞範圍內的變數。'}
+  ],
+  cases:[
+    {title:'分析練習：三個式子', text:['(∀x)[P(x)→Q(x)]：唯一的變數 x 被約束，沒有自由變數。','(∀x)[(∃y)Q(x,y)]：∀x 範圍是整段；∃y 範圍是 Q(x,y)。x、y 皆被約束。','(∀x)[Q(x,y)→(∃y)R(x,y)]：第一個 y 是自由的，第二個 y 被 ∃y 約束。']}
+  ],
+  build:function(stage,ctx){
+    stage.append(ctx.el('h4',{class:'lg-h'},'① 量詞範圍與自由變數'));
+    var AN=[
+      {f:'(∀x)[P(x) → Q(x)]',q:'∀x',sc:'[P(x) → Q(x)]',fr:'無'},
+      {f:'(∀x)[(∃y)Q(x,y)]',q:'∀x、∃y',sc:'∀x 的範圍：[(∃y)Q(x,y)]；∃y 的範圍：Q(x,y)',fr:'無'},
+      {f:'(∀x)[Q(x,y) → (∃y)R(x,y)]',q:'∀x、∃y',sc:'∀x 的範圍：[Q(x,y) → (∃y)R(x,y)]；∃y 的範圍：R(x,y)',fr:'y（第一個 y 在 Q(x,y) 中，不在 ∃y 範圍內）'},
+      {f:'P(x)',q:'無',sc:'無',fr:'x'}];
+    var out=ctx.el('p',{class:'lg-note'}), pb=ctx.el('div',{class:'controls'});
+    AN.forEach(function(a){pb.append(ctx.btn(a.f,function(){
+      out.textContent='量詞：'+a.q+'　｜　範圍：'+a.sc+'　｜　自由變數：'+a.fr;}));});
+    stage.append(pb,out);
+    stage.append(ctx.el('h4',{class:'lg-h'},'② 否定量詞（論域 R）：¬(∀x)(x<0 ∨ x>5)'));
+    var steps=[
+      {caption:'原式 (∀x)(x<0 ∨ x>5)，論域 R：整體為假（例如 x=1 不滿足）',run:function(c){c.append(ctx.el('p',{class:'lg-formula'},'(∀x)(x < 0 ∨ x > 5) ＝ F'));}},
+      {caption:'步驟 1：否定量詞 ¬(∀x)E ≡ (∃x)¬E',run:function(c){c.append(ctx.el('p',{class:'lg-formula'},'¬(∀x)(x<0 ∨ x>5) ≡ (∃x) ¬(x<0 ∨ x>5)'));}},
+      {caption:'步驟 2：De Morgan 與否定比較：¬(x<0 ∨ x>5) ≡ x ≥ 0 ∧ x ≤ 5',run:function(c){c.append(ctx.el('p',{class:'lg-formula'},'(∃x)(x ≥ 0 ∧ x ≤ 5)'));}},
+      {caption:'結論：論域 R 中存在 x=0（或 1）滿足，整體為真',run:function(c){c.append(ctx.el('p',{class:'lg-formula'},'(∃x)(0 ≤ x ≤ 5) ＝ T'));}}
     ];
-    var steps=L.map(function(ln,i){
-      return {caption:'第 '+ln.n+' 行：'+ln.f+'　—　'+ln.why,
-        run:function(canvas){
-          canvas.append(ctx.el('table',{class:'tbl'},
-            ctx.el('thead',null,ctx.el('tr',null,ctx.el('th',null,'行'),ctx.el('th',null,'敘述'),ctx.el('th',null,'理由'))),
-            ctx.el('tbody',null,L.slice(0,i+1).map(function(x){return ctx.el('tr',{class:x.n===i+1?'hi':''},
-              ctx.el('td',null,String(x.n)),ctx.el('td',null,x.f),ctx.el('td',null,x.why));}))));
-        }};
-    });
     ctx.stepper(steps);
+  }
+},
+{
+  id:'predicate-proofs', title:'1-4 述詞邏輯推導示範（UI、EI、EG、UG）',
+  desc:[
+    '以下示範投影片 57、58、61、64–66 與練習 67–68 的推導。每一行註明規則與引用行號；EI 必須先於 UI，且 EI 引入的常數要是新名字（投影片 58、60）。',
+    'UG 只能用於任意的個體：若常數來自 EI 或受特定假設限制，就不能用 UG（投影片 62–63）。下一個概念會列出合法與反例。'
+  ],
+  glossary:[
+    {term:'UI（全稱實例化）',def:'(∀x)P(x) ⊢ P(c)：c 可以是任一個體。'},
+    {term:'EI（存在實例化）',def:'(∃x)P(x) ⊢ P(c)：c 必須是新常數。'},
+    {term:'EG（存在概括）',def:'P(c) ⊢ (∃x)P(x)。'},
+    {term:'UG（全稱概括）',def:'P(c) ⊢ (∀x)P(x)：c 須為任意個體。'}
+  ],
+  cases:[
+    {title:'日常情境：人會死', text:['所有人都會死（∀x(H(x)→M(x))），s 是人（H(s)）；因此 s 會死（M(s)）。這是 UI 加上 MP 的典型推導（投影片 57）。']}
+  ],
+  build:function(stage,ctx){
+    LG.proofs(stage,ctx,[
+      {name:'投影片 57 UI',goal:'M(s)',note:'H(x)：x 是人；M(x)：x 會死；s 是某個人。',
+       lines:[['∀x(H(x)→M(x))','前提'],['H(s)','前提'],['H(s)→M(s)','UI：由第 1 行'],['M(s)','MP：由第 3、2 行']],
+       verdict:'有效：所有人都會死，s 是人，故 s 會死。'},
+      {name:'投影片 58 EI',goal:'Q(a)',note:'EI 得到的 a 必須是前文未用過的新符號；EI 要盡早使用。',
+       lines:[['∀x(P(x)→Q(x))','前提'],['∃yP(y)','前提'],['P(a)','EI：由第 2 行（a 為新常數）'],['P(a)→Q(a)','UI：由第 1 行'],['Q(a)','MP：由第 4、3 行']],
+       verdict:'有效。'},
+      {name:'投影片 61 EG',goal:'(∃x)P(x)',note:'由 P(a) 可概括為存在。',
+       lines:[['(∀x)P(x)','前提'],['P(a)','UI：由第 1 行'],['(∃x)P(x)','EG：由第 2 行']],
+       verdict:'有效：(∀x)P(x) → (∃x)P(x)。'},
+      {name:'例 1-4-1（投影片 64）',goal:'(∀x)Q(x)',note:'',
+       lines:[['(∀x)(P(x)→Q(x))','前提'],['(∀x)P(x)','前提'],['P(a)→Q(a)','UI：由第 1 行'],['P(a)','UI：由第 2 行'],
+              ['Q(a)','MP：由第 3、4 行'],['(∀x)Q(x)','UG：由第 5 行；a 為任意個體（未受其他假設限制）']],
+       verdict:'有效。'},
+      {name:'例 1-4-2（投影片 65）',goal:'P′(y)',note:'MT：P→Q、Q′ ⊢ P′。',
+       lines:[['(∀x)(P(x)→R(x))','前提'],['R′(y)','前提'],['P(y)→R(y)','UI：由第 1 行'],['P′(y)','MT：由第 3、2 行']],
+       verdict:'有效。'},
+      {name:'例 1-4-3（投影片 66）',goal:'(∃x)[P(x)∧R(x)]',note:'',
+       lines:[['(∃x)[P(x)∧Q(x)]','前提'],['(∀y)[Q(y)→R(y)]','前提'],['P(a)∧Q(a)','EI：由第 1 行（a 為新常數）'],
+              ['Q(a)→R(a)','UI：由第 2 行'],['Q(a)','Simp：由第 3 行'],['R(a)','MP：由第 4、5 行'],
+              ['P(a)','Simp：由第 3 行'],['P(a)∧R(a)','Conj：由第 7、6 行'],['(∃x)[P(x)∧R(x)]','EG：由第 8 行']],
+       verdict:'有效。'},
+      {name:'練習（投影片 67–68）',goal:'(∃x)[C(x)∧T(x)∧U(x)]',note:'C(x)：x 是電腦；U(x)：x 支援 Type-A；T(x)：x 支援 Type-C。',
+       lines:[['(∀x)[C(x)→U(x)]','前提：所有電腦都支援 Type-A'],['(∃x)[C(x)∧T(x)]','前提：有些電腦支援 Type-C'],
+              ['C(a)∧T(a)','EI：由第 2 行（a 為新常數）'],['C(a)→U(a)','UI：由第 1 行'],['C(a)','Simp：由第 3 行'],
+              ['U(a)','MP：由第 4、5 行'],['C(a)∧T(a)∧U(a)','Conj：由第 3、6 行'],['(∃x)[C(x)∧T(x)∧U(x)]','EG：由第 7 行']],
+       verdict:'有效：存在一台電腦同時支援兩種埠。'}
+    ]);
+  }
+},
+{
+  id:'quantifier-restrictions', title:'1-4 量詞規則的限制與反例（投影片 59、62–63）',
+  desc:[
+    'UI 與 EG 只要求「套用到的名字存在」即可；EI 要求新名字；UG 則要求常數是任意的，不能來自 EI 或某個特定假設。',
+    '錯誤的推導會得到錯誤的結論。下方逐一判斷推導步驟是否合法；每個不合法的步驟都給出反例，說明為什麼不能這樣做。',
+    '投影片 63 的結論：「UI 之後 UG」合法；「EI 之後 UG」不合法；含自由假設的 UG 也不合法。'
+  ],
+  glossary:[
+    {term:'反例（量詞）',def:'一個論域與具體的 P、Q，使前提為真、結論為假。'},
+    {term:'任意的（arbitrary）',def:'常數沒有受到任何特定假設限制，可以代表整個論域。'}
+  ],
+  cases:[
+    {title:'限制一：EI 的名字必須是新的', text:['若先用 UI 引入 a，又想用 EI 替同一個存在對象命名為 a，a 就不是新的。正確的順序是先 EI，再 UI（投影片 60）。']}
+  ],
+  build:function(stage,ctx){
+    var SC=[
+      {t:'EI：由 (∃x)P(x) 得 P(a)，a 為新常數',ok:true,why:'EI 允許給存在的個體一個前文未用過的新名字。'},
+      {t:'UI：由 (∀x)P(x) 得 P(a)',ok:true,why:'全稱對論域中任一個體都成立，故可套用到任一名字。'},
+      {t:'EG：由 P(a) 得 (∃x)P(x)',ok:true,why:'某個個體具有 P，即可概括為存在。'},
+      {t:'UG：由 P(a) 得 (∀x)P(x)，a 來自 EI 或某個假設',ok:false,why:'UG 要求 a 是任意的。反例見下方表 A。'},
+      {t:'先 UI 引入 a，再用 EI 也命名為 a',ok:false,why:'EI 要求新名字；a 已用過，不能再用 EI。正確順序是先 EI 再 UI（投影片 60）。'},
+      {t:'UG 作用於由 EI 得到的常數',ok:false,why:'投影片 63：「EI 之後 UG 不合法」。反例見下方表 B。'},
+      {t:'UI 之後再 UG（a 未受限制）',ok:true,why:'投影片 63：「UI then UG 合法」。'}
+    ];
+    var res=ctx.el('p',{class:'lg-verdict'});
+    stage.append(ctx.el('div',{class:'controls'},SC.map(function(s){
+      return ctx.btn(s.t,function(){res.textContent=(s.ok?'✓ 合法：':'✗ 不合法：')+s.why;});})),res);
+
+    stage.append(ctx.el('h4',{class:'lg-h'},'表 A：由 P(a) 推出 (∀x)P(x) 的反例（論域 {1, 2}）'));
+    stage.append(LG.dtable(ctx,['x','P(x)'],[[1,'T'],[2,'F']]));
+    stage.append(ctx.el('p',{class:'lg-note'},'取 a=1：P(a) 為真，但 (∀x)P(x) 為假。故由 P(a) 推 (∀x)P(x) 不合法。'));
+
+    stage.append(ctx.el('h4',{class:'lg-h'},'表 B：投影片 59 的反例：(∃x)P(x) ∧ (∃x)Q(x) → (∃x)[P(x)∧Q(x)]（論域 {1, 2}）'));
+    stage.append(LG.dtable(ctx,['x','P(x)','Q(x)','P(x)∧Q(x)'],[[1,'T','F','F'],[2,'F','T','F']]));
+    stage.append(ctx.el('p',{class:'lg-note'},'(∃x)P(x) 為真、(∃x)Q(x) 為真，但 (∃x)[P(x)∧Q(x)] 為假 → 此論證不是有效論證（前提真、結論假）。'));
   }
 }
 ]);

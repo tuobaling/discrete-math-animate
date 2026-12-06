@@ -46,8 +46,8 @@ function drawTree(c,ctx,set,lab,marks){
 function tkids(i,set){return [2*i,2*i+1].filter(k=>set.has(k));}
 
 Shell.mount({chapter:'Chapter 6 · 圖與樹',num:'06',title:'圖與樹 (Graphs and Trees)',lead:'圖用點和線描述關係，樹是沒有環的圖，用來描述階層與分支；本章學術語、表示法、走訪與哈夫曼編碼。',
-  chips:[{t:'9 個概念'},{t:'圖論',c:'c2'},{t:'樹',c:'c3'}],
-  stats:[{k:'概念數',v:'9'},{k:'主要視覺化',v:'Cytoscape 圖 / 樹'}],
+  chips:[{t:'11 個概念'},{t:'圖論',c:'c2'},{t:'樹',c:'c3'}],
+  stats:[{k:'概念數',v:'11'},{k:'主要視覺化',v:'Cytoscape 圖 / 樹'}],
   indexHref:'index.html',prevHref:'05-ch5-relations-functions-matrices.html',prevTitle:'Chapter 5 關係、函數與矩陣',nextHref:'07-ch7-digraphs-shortest-path.html',nextTitle:'Chapter 7 有向圖與最短路徑'},
 [
 {id:'directed-weighted',title:'有向圖與加權圖',
@@ -165,6 +165,45 @@ Shell.mount({chapter:'Chapter 6 · 圖與樹',num:'06',title:'圖與樹 (Graphs 
   ]);
  }},
 
+{id:'bipartite-complete',title:'二分完全圖',
+ desc:['二分圖（bipartite graph）：點可以分成兩組（記為 U 與 V），每條邊都連接兩組之間的點；同一組內的點彼此不相鄰。',
+  '完全二分圖（bipartite complete graph）K_{m,n}：U 組有 m 個點、V 組有 n 個點，且 U 中每一點都與 V 中每一點相鄰。點數為 m+n，邊數為 m×n。',
+  '下方示範 K_{2,4}：來源投影片的圖為上方 2 點、下方 4 點，依完全二分圖定義，每個上方點都連到全部下方點（投影片原圖的邊不可見，此處依定義補上）。最後以滑桿改變 m、n，觀察邊數 m×n。'],
+ glossary:[{term:'二分圖',def:'點可分成兩組，每條邊都連接兩組之間的點，組內無邊。'},{term:'完全二分圖 K_{m,n}',def:'兩組分別有 m、n 個點，跨組的每一對點都相鄰。'},{term:'分組',def:'二分圖中互不重疊的兩個點集合 U 與 V。'}],
+ cases:[{title:'日常情境：應徵者與職缺配對',text:['把應徵者放在一邊、職缺放在另一邊，若每位應徵者都能勝任每個職缺，所有可能的配對就構成完全二分圖。','同一邊的應徵者之間不需要互相配對，所以同組內沒有連線。']}],
+ build(stage,ctx){
+  const U=['u1','u2'], V=['v1','v2','v3','v4'];
+  const row=(ids,lab,y)=>ids.map((id,i)=>[id,lab[i],(i-(ids.length-1)/2)*1.6,y]);
+  const nodes=[...row(U,['u1','u2'],-1.2),...row(V,['v1','v2','v3','v4'],1.2)];
+  const E=[]; U.forEach(u=>V.forEach(v=>E.push([u,v])));
+  ctx.stepper([
+    {caption:'分組：上方 U 組（u1、u2）、下方 V 組（v1～v4）。同組內的點不相鄰，只有跨組才可能有邊。',run(c){
+      const cy=ctx.cy(c,mk(nodes,[],{S:60}),cyStyle(ctx),PRE);
+      U.forEach(id=>cy.getElementById(id).addClass('on1')); V.forEach(id=>cy.getElementById(id).addClass('on2'));}},
+    {caption:'連接 u1：u1 與 V 組的四點全部相鄰，共 4 條邊（藍色高亮）。',run(c){
+      const cy=ctx.cy(c,mk(nodes,E.filter(e=>e[0]==='u1'),{S:60}),cyStyle(ctx),PRE);
+      cy.getElementById('u1').addClass('on1'); cy.edges().addClass('hot');}},
+    {caption:'連接 u2：u2 也與 V 組四點全部相鄰。所有跨組的邊都已加上：邊數 = 2×4 = 8。',run(c){
+      const cy=ctx.cy(c,mk(nodes,E,{S:60}),cyStyle(ctx),PRE);
+      U.forEach(id=>cy.getElementById(id).addClass('on1'));}},
+    {caption:'拖動滑桿改變 m（U 組點數）與 n（V 組點數），觀察邊數 = m×n。',run(c){
+      const box=ctx.el('div'); const info=ctx.el('div',{class:'caption'});
+      const mIn=ctx.el('input',{type:'range',min:1,max:4,value:2,style:'width:100%'});
+      const nIn=ctx.el('input',{type:'range',min:1,max:4,value:4,style:'width:100%'});
+      c.append(ctx.el('label',null,'m（U 組點數）',mIn),ctx.el('label',null,'n（V 組點數）',nIn),info,box);
+      function paint(){
+        box.innerHTML=''; const m=+mIn.value, n=+nIn.value; const ns=[],es=[];
+        for(let i=1;i<=m;i++) ns.push(['p'+i,'u'+i,(i-(m+1)/2)*1.6,-1.2]);
+        for(let j=1;j<=n;j++) ns.push(['q'+j,'v'+j,(j-(n+1)/2)*1.6,1.2]);
+        for(let i=1;i<=m;i++) for(let j=1;j<=n;j++) es.push(['p'+i,'q'+j]);
+        ctx.cy(box,mk(ns,es,{S:60}),cyStyle(ctx),PRE);
+        info.textContent='K_{'+m+','+n+'}：點數 = '+(m+n)+'，邊數 = '+m+' × '+n+' = '+(m*n)+'。';
+      }
+      mIn.oninput=paint; nIn.oninput=paint; paint();
+    }}
+  ]);
+ }},
+
 {id:'adjacency-matrix',title:'鄰接矩陣',
  desc:['鄰接矩陣（adjacency matrix）：n 個點的圖可以用 n×n 的方陣表示。第 i 列第 j 欄的元素為 1，表示點 i 與點 j 相鄰；為 0 表示不相鄰。無向圖的鄰接矩陣是對稱的，也就是 a_ij = a_ji。',
   '對無向、無自迴圈的圖，某一列的和就是該點的度數。鄰接矩陣是寫程式時最常見的圖表示法之一，因為用矩陣可以很快查詢兩點是否相鄰；矩陣的進一步應用（例如特徵值）會在線性代數學到。',
@@ -238,7 +277,7 @@ Shell.mount({chapter:'Chapter 6 · 圖與樹',num:'06',title:'圖與樹 (Graphs 
 {id:'binary-tree-types',title:'二元樹的種類',
  desc:['二元樹（binary tree）：每個節點最多有兩個子節點。完全二元樹（complete binary tree）：除了最後一層，每一層都填滿，且最後一層的節點盡量靠左。完滿二元樹（full binary tree）：除了葉節點外，每個節點都恰好有兩個子節點。',
   '兩者並不相同：完滿不要求最後一層靠左填滿；完全不要求每個內部節點都有兩個子節點。兩者同時成立的例子稱為滿二元樹（perfect binary tree）。',
-  '判斷完全性有一個方便的方法：把節點依 1、2、3、… 編號，根為 1，節點 i 的子節點為 2i 與 2i+1。若一棵樹的編號剛好是 1 到 n 連續不中斷，它就是完全二元樹。下方四個範例可依此檢查。來源投影片的樹狀圖為圖片，此例為教科書內容。'],
+  '判斷完全性有一個方便的方法：把節點依 1、2、3、… 編號，根為 1，節點 i 的子節點為 2i 與 2i+1。若一棵樹的編號剛好是 1 到 n 連續不中斷，它就是完全二元樹。下方四個範例可依此檢查。來源投影片的樹狀圖為圖片，此例為教科書內容。本章 6-3 決策樹略過，留待演算法與資料結構課程。'],
  glossary:[{term:'二元樹',def:'每個節點最多兩個子節點的樹。'},{term:'完全二元樹',def:'除最後一層外每層填滿，最後一層由左向右連續填入。'},{term:'完滿二元樹',def:'每個非葉節點都恰有兩個子節點。'},{term:'內部節點',def:'至少有一個子節點的節點，即非葉節點。'}],
  cases:[{title:'日常情境：淘汰賽對戰表',text:['單淘汰賽中，每場比賽由兩位晉級者產生，每個內部節點都有兩個子節點，這份對戰表接近完滿二元樹。','若某場比賽只有一位選手（輪空），該節點就只有一個子節點，樹就不再完滿。']}],
  build(stage,ctx){
@@ -266,6 +305,25 @@ Shell.mount({chapter:'Chapter 6 · 圖與樹',num:'06',title:'圖與樹 (Graphs 
   }
   TYPES.forEach((t,k)=>row.append(ctx.btn(t.name,()=>show(k),k===0?'primary':'')));
   show(0);
+ }},
+
+{id:'tree-applications',title:'樹的應用',
+ desc:['樹與圖是電腦科學中最重要的資料結構之一，許多實際系統都以它們為基礎。',
+  '常見應用：抽象語法樹（AST）用於編譯器；文件物件模型（DOM）用於瀏覽器與 JavaScript；作業系統的檔案系統用於個人電腦；二元搜尋樹（BST）用於資料庫；決策樹式學習用於機器學習，此外還有許多其他應用。',
+  '下方逐一示意。樹形只是抽象示意，並非各應用的實際結構；高亮路徑表示從根到某節點的一條路徑。細節留待演算法與資料結構課程與第 7 章。'],
+ table:{caption:'樹的常見應用',head:['應用','使用領域'],rows:[['抽象語法樹 (AST)','編譯器'],['文件物件模型 (DOM)','瀏覽器與 JavaScript'],['作業系統的檔案系統','個人電腦'],['二元搜尋樹 (BST)','資料庫'],['決策樹式學習','機器學習']],hi:[]},
+ glossary:[{term:'抽象語法樹',def:'以樹狀結構表示程式語法層次的樹，編譯器使用。'},{term:'文件物件模型 (DOM)',def:'把網頁表示為節點樹，瀏覽器與 JavaScript 用它讀取與修改網頁。'},{term:'二元搜尋樹',def:'每個節點的左子樹值較小、右子樹值較大的二元樹，用於快速查找。'}],
+ cases:[{title:'日常情境：瀏覽器中的網頁',text:['瀏覽器讀入 HTML 後會建立 DOM 樹：html 為根，body、p 等標籤為內部節點，文字內容常是葉節點。JavaScript 改動網頁，就是在這棵樹上找節點、改節點。','實際 DOM 的結構依網頁內容而定，上圖只是示意。']}],
+ build(stage,ctx){
+  const APP=[
+    {name:'抽象語法樹（編譯器）',path:[1,2,5]},
+    {name:'文件物件模型 DOM（瀏覽器與 JavaScript）',path:[1,3,6]},
+    {name:'檔案系統（作業系統）',path:[1,2,4]},
+    {name:'二元搜尋樹（資料庫）',path:[1,3,7]},
+    {name:'決策樹式學習（機器學習）',path:[1,2]}
+  ];
+  ctx.stepper(APP.map(a=>({caption:a.name+'：示意路徑 '+a.path.map(k=>TL[k]).join(' → ')+'（樹形為示意）。',run(c){
+    drawTree(c,ctx,T7,null,{vis:a.path.slice(0,-1),cur:[a.path[a.path.length-1]]});}})));
  }},
 
 {id:'traversal-bfs-dfs',title:'走訪：BFS 與 DFS',
@@ -326,7 +384,7 @@ Shell.mount({chapter:'Chapter 6 · 圖與樹',num:'06',title:'圖與樹 (Graphs 
 {id:'huffman-encoding',title:'哈夫曼編碼',
  desc:['字元編碼（character encoding）是把字元對應到位元（bits）的一組對應規則。ASCII 是常見的編碼，下表節錄其中幾個字元的二進位、十進位與十六進位表示。',
   '若用固定長度 3 位元編碼 A、B、D、G 與空白（5 個字元，3 位元可表示 8 種），「A BAD BAG」需要 9 個字元 × 3 = 27 位元。哈夫曼編碼（Huffman encoding）是無失真壓縮（lossless compression）演算法：壓縮後能完整還原原始內容；相對地，有失真壓縮（lossy）無法還原遺失的資料。哈夫曼於 1952 年發表此演算法。',
-  '原理：出現次數多的字元給短編碼，出現次數少的給長編碼。步驟為：(1) 統計每個字元的出現頻率；(2) 每次把最小的兩個節點合併成新節點，直到只剩一棵樹；(3) 從根出發，左邊標 0、右邊標 1，葉節點的路徑即為編碼。「A BAD BAG」可壓縮為 20 位元，比 27 位元少約 26%。解碼時從左往右讀位元，每讀到一個合法編碼就解出一個字元。'],
+  '原理：出現次數多的字元給短編碼，出現次數少的給長編碼。步驟為：(1) 統計每個字元的出現頻率；(2) 每次把最小的兩個節點合併成新節點，直到只剩一棵樹；(3) 從根出發，左邊標 0、右邊標 1，葉節點的路徑即為編碼。「A BAD BAG」可壓縮為 20 位元，比 27 位元少約 26%。解碼時從左往右讀位元，每讀到一個合法編碼就解出一個字元。實際寫程式需要最小堆積（Min Heap），留待演算法與資料結構課程；若檔案有數百萬字元，通常可減少 40–60%。'],
  table:{caption:'ASCII 節錄',head:['二進位','十進位','十六進位','字元'],rows:[['0010 0001','33','21','!'],['0100 0001','65','41','A'],['0100 0010','66','42','B']],hi:[]},
  glossary:[{term:'字元編碼',def:'字元與位元序列之間的對應規則，例如 ASCII。'},{term:'無失真壓縮',def:'壓縮後可以完全還原原始資料。'},{term:'有失真壓縮',def:'壓縮時會丟失部分資料，無法完全還原。'},{term:'哈夫曼編碼',def:'依字元出現頻率建立二元樹、產生變長編碼的無失真壓縮演算法。'},{term:'頻率',def:'某字元在文件中出現的次數。'}],
  cases:[{title:'日常情境：壓縮檔與常用字',text:['英文裡 e、t、a 等字母出現很頻繁，給它們短編碼；x、z 等少見字母給長編碼，整份文件的位元數就會變少。','手機的常用詞輸入、便利商店的熱銷商品條碼（常用的給較短的代碼）也是同樣的概念。']}],

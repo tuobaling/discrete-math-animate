@@ -10,6 +10,7 @@ const fact=n=>{let x=1;for(let i=2;i<=n;i++)x*=i;return x;};
 const P=(n,r)=>{let x=1;for(let i=0;i<r;i++)x*=(n-i);return x;};
 const C=(n,r)=>{if(r<0||r>n)return 0;let x=1;for(let i=1;i<=r;i++)x=x*(n-r+i)/i;return Math.round(x);};
 function perms(arr){if(arr.length<=1)return[arr];const out=[];arr.forEach((x,i)=>{perms([...arr.slice(0,i),...arr.slice(i+1)]).forEach(p=>out.push([x,...p]));});return out;}
+function comps(n,r){if(n===1)return[[r]];const out=[];for(let i=0;i<=r;i++)comps(n-1,r-i).forEach(p=>out.push([i,...p]));return out;}
 function pascalRows(N){const rows=[[1]];for(let r=1;r<=N;r++){const p=rows[r-1],row=[1];for(let k=1;k<r;k++)row.push(p[k-1]+p[k]);row.push(1);rows.push(row);}return rows;}
 
 /* 二元 Venn（共 55 人：CS 15、IS 17、雙主修 5） */
@@ -70,8 +71,8 @@ const POP={users:50,nonusers:950,tpUsers:45,fpNon:190};
 Shell.mount({
   chapter:'Chapter 4 · 集合、計數與機率', num:'04', title:'集合、計數與機率',
   lead:'從集合與文氏圖，到排列組合、鴿籠原理、二項式係數與貝氏定理：計數是機率的基礎。',
-  chips:[{t:'10 個概念'},{t:'入門',c:'c2'}],
-  stats:[{k:'概念數',v:'10'}],
+  chips:[{t:'17 個概念'},{t:'入門',c:'c2'}],
+  stats:[{k:'概念數',v:'17'}],
   indexHref:'index.html',
   prevHref:'03-ch3-recursion-algorithms.html', prevTitle:'Chapter 3 遞迴與演算法分析',
   nextHref:'05-ch5-relations-functions-matrices.html', nextTitle:'Chapter 5 關係、函數與矩陣'
@@ -165,7 +166,7 @@ Shell.mount({
   {term:'互斥',def:'兩件事不可能同時發生。'}],
  cases:[{title:'日常情境：Mike 的週末行程',text:[
    '若 Mike 和朋友出去玩：遊戲 2 種 × 地點 2 種 × 零食 3 種 = 12 種（乘法原理）。',
-   '若 Mike 留在家寫功課：科目 2 種 × 地點 2 種 = 4 種。兩種情況不會同時發生，所以總數為 12 + 4 = 16 種（加法原理）。']}],
+   '若 Mike 留在家寫功課：科目 2 種 × 地點 2 種 = 4 種。兩種情況不會同時發生，所以總數為 12 + 4 = 16 種（加法原理）。']},{title:'例 4-2-2：以 4 或 5 開頭的四位數',text:['第一位只能是 4 或 5（2 種），其餘三位各 10 種：2 × 10 × 10 × 10 = 2000 個。']}],
  build(stage,ctx){
   ctx.stepper([
    {caption:'第一個決策：遊戲，2 種選擇（卡牌 / PS5）',run:(c)=>c.append(ctx.svg(640,440,null,treeSVG(1)))},
@@ -233,6 +234,7 @@ Shell.mount({
   {term:'鴿籠原理',def:'n > k 時，必存在一個盒子含至少兩個物件。'}],
  cases:[
   {title:'日常情境：宿舍信箱',text:['宿舍有 13 個信箱，若有 14 封信要放進去，一定有某個信箱放了至少 2 封信。']},
+  {title:'例：人數與擲骰子',text:['27 人中一定有兩人姓氏首字母相同（字母只有 26 種）；擲一顆骰子 7 次，必有某個點數出現兩次（點數只有 6 種）。']},
   {title:'電腦應用：雜湊表',text:['雜湊表的大小決定了碰撞的機會：鍵值數量多於槽位時，必然有碰撞，程式需要以串列或探測法處理。','JavaScript 的物件與 Python 的 dict 都是以雜湊表實作。']}],
  build(stage,ctx){
   let k=6,n=7;
@@ -272,7 +274,7 @@ Shell.mount({
   {term:'階乘 n!',def:'n × (n−1) × … × 2 × 1，且 0! = 1。'},
   {term:'空排列',def:'不取任何元素的排列，P(n, 0) = 1。'}],
  cases:[{title:'日常情境：班會職位',text:['班上 8 位同學要依序擔任班長、副班長與康樂股長（職位不同，所以有順序）。',
-   '第一個職位 8 人可選，第二個 7 人，第三個 6 人：P(8, 3) = 8 × 7 × 6 = 336 種分配方式。']}],
+   '第一個職位 8 人可選，第二個 7 人，第三個 6 人：P(8, 3) = 8 × 7 × 6 = 336 種分配方式。']},{title:'例 4-4-1：P(4, 3) 的由來',text:['從 {A, B, C, D} 取 3 個排列：第一位 4 種、第二位 3 種、第三位 2 種，共 4 × 3 × 2 = 24 = P(4, 3)。若再除以 3! 才得組合數 4。']}],
  table:{caption:'排列的特例',head:['記號','意義','值'],rows:[['P(n, 1)','取一個並排列','n'],['P(n, 0)','不取任何元素','1'],['P(n, n)','全部取出排列','n!']],hi:[]},
  build(stage,ctx){
   let n=4,r=2;
@@ -309,7 +311,8 @@ Shell.mount({
   {term:'對稱性',def:'C(n, r) = C(n, n−r)。'}],
  cases:[
   {title:'日常情境：選社團幹部',text:['從 19 位新生與 34 位二年級生中組成 8 人委員會，要求正好 3 位新生、5 位二年級生。順序不重要，所以方法數是 C(19, 3) × C(34, 5)。']},
-  {title:'日常情境：撲克手牌',text:['從 52 張牌中發 5 張，手牌的順序不影響結果，方法數為 C(52, 5) = 2,598,960。']}],
+  {title:'日常情境：撲克手牌',text:['從 52 張牌中發 5 張，手牌的順序不影響結果，方法數為 C(52, 5) = 2,598,960。']},{title:'例 4-4-4：委員會的四種問法（19 名新生、34 名二年級）',text:['恰好 3 名新生、5 名二年級：C(19, 3) × C(34, 5) = 269,630,064。','恰好 1 名新生：C(19, 1) × C(34, 7) = 102,212,704。','至多 1 名新生（0 或 1 名）：C(34, 8) + C(19, 1) × C(34, 7) = 120,368,908（兩種情況互斥，直接相加）。','至少 1 名新生：總數 C(53, 8) 減去全為二年級的 C(34, 8) = 868,166,506。']}],
+ table:{caption:'組合的特例（例 4-4-2）',head:['記號','意義','值'],rows:[['C(n, 0)','不取任何元素','1'],['C(n, 1)','取一個（不考慮順序）','n'],['C(n, n)','全部取出','1'],['C(n, r) 與 C(n, n−r)','對稱：留下與選出一體兩面','相等']],hi:[]},
  build(stage,ctx){
   const combos=COMBOS;
   ctx.stepper(combos.map((cb,i)=>({caption:`組合 {${cb.join(', ')}}：同一組元素有 3! = 6 種排列，全部視為同一個組合`,run:(c)=>{
@@ -392,7 +395,7 @@ Shell.mount({
   {term:'事件',def:'樣本空間的一個子集合，代表我們關心的一組結果。'},
   {term:'古典機率',def:'P(E) = |E| / |S|，適用於各結果等可能的情形。'},
   {term:'補事件',def:'不發生 E 的事件 E′，P(E′) = 1 − P(E)。'}],
- cases:[{title:'日常情境：抽獎活動',text:['骰子兩次的點數和為 6 的機率，就像抽獎中「符合某個條件」的機率：先列出所有可能結果（36 種），再數出符合條件的結果。']}],
+ cases:[{title:'日常情境：抽獎活動',text:['骰子兩次的點數和為 6 的機率，就像抽獎中「符合某個條件」的機率：先列出所有可能結果（36 種），再數出符合條件的結果。']},{title:'例 4-6-3：兩副牌合併後抽同一張',text:['兩副牌合併為 104 張，洗牌後分成兩半，從各取一張。依題目提示，等同從 104 張中任取兩張得到相同牌：每張牌恰有另一張相同，機率為 1/103 ≈ 0.0097。']},{title:'例 4-6-4：擲骰子兩次',text:['樣本空間 6 × 6 = 36 種。兩次都是 6：1/36；至少一次為 3：1 − (5/6)² = 11/36；至少一次為偶數：1 − (1/2)² = 3/4。']}],
  table:{caption:'4-6-2：從一副標準 52 張撲克牌抽一張',head:['事件','計算','機率'],rows:[
    ['抽到一張紅心','13 / 52','1/4'],
    ['抽到鬼牌（標準 52 張沒有鬼牌，機率為 0；若含 2 張鬼牌則為 2 / 54）','0 / 52','0'],
@@ -430,7 +433,7 @@ Shell.mount({
   {term:'敏感度',def:'真正患者被檢測為陽性的比例，即 P(陽性 | 患者)。'},
   {term:'特異度',def:'非患者被檢測為陰性的比例，即 P(陰性 | 非患者)。'}],
  cases:[{title:'日常情境：快篩陽性',text:['假設某快篩對使用者的敏感度 90%、特異度 80%，而族群中有 5% 是使用者。隨機一人快篩陽性，他真的是使用者的機率是多少？',
-   '1000 人中：使用者 50 人，其中 45 人陽性；非使用者 950 人，其中 190 人誤判為陽性。陽性共 235 人，真正使用者佔 45 / 235 ≈ 19.1%。']}],
+   '1000 人中：使用者 50 人，其中 45 人陽性；非使用者 950 人，其中 190 人誤判為陽性。陽性共 235 人，真正使用者佔 45 / 235 ≈ 19.1%。']},{title:'例 4-6-1：點數和為 6 時，其中一顆是 2 的機率',text:['點數和為 6 的結果有 (1,5)、(2,4)、(3,3)、(4,2)、(5,1) 共 5 種，其中含 2 的有 (2,4)、(4,2)：P = 2/5。']},{title:'例 4-6-5：穿長褲的人是女生的機率',text:['男生 60% 全部穿長褲；女生 40%，其中一半穿長褲。P(女 | 長褲) = (0.4 × 0.5) / (0.6 × 1 + 0.4 × 0.5) = 0.2 / 0.8 = 25%。']}],
  table:{caption:'快篩例題的符號對照',head:['符號','意義','值'],rows:[
    ['P(使用者)','族群盛行率','0.05'],
    ['P(陽性 | 使用者)','敏感度','0.90'],
@@ -454,6 +457,285 @@ Shell.mount({
       c.append(grid(i=>{const o=cellOf(i);return o.pos?(o.isUser?'var(--ok)':'var(--bad)'):'var(--card2)';}));
       c.append(H('p',{style:'font-weight:700;color:var(--ink)'},'P(使用者 | 陽性) = P(陽性 | 使用者)·P(使用者) / P(陽性) = (0.9 × 0.05) / 0.235 ≈ 0.191'));}}
   ]);
+ }},
+{id:'set-identities', title:'集合恆等式與不交集',
+desc:[
+  '集合恆等式是用集合運算寫成、對任意集合都成立的等式：交換律 A ∪ B = B ∪ A、分配律 A ∩ (B ∪ C) = (A ∩ B) ∪ (A ∩ C)、補集律 A ∪ A′ = U，以及德摩根定律 (A ∪ B)′ = A′ ∩ B′、(A ∩ B)′ = A′ ∪ B′。',
+  '不交集（disjoint）：若 A ∩ B = ∅，稱 A 與 B 不交集，即兩者沒有任何共同元素。例如奇數集合與偶數集合不交集。',
+  '來源投影片的 Disjoint 與 Basic Set Identities 頁為圖片與表格，Example 4-1-3 只有標題；此處的恆等式列表與逐例驗算為教科書內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'集合恆等式',def:'兩個集合運算式對任意集合都相等的等式。'},
+  {term:'德摩根定律',def:'補集會把聯集變成交集、交集變成聯集：(A ∪ B)′ = A′ ∩ B′。'},
+  {term:'不交集',def:'A ∩ B = ∅，兩集合沒有公共元素。'},
+  {term:'驗算 ≠ 證明',def:'用具體集合檢查只能說明此例成立；一般性的證明需要文氏圖或元素論證。'}],
+ cases:[{title:'日常情境：兩個社團的成員',text:[
+   '數學社 A = {1,…,6}，程式社 B = {4,…,8}。同時參加兩社的是 A ∩ B；不參加任何一社的是 (A ∪ B)′。',
+   '德摩根定律說「不參加任何一社」等於「不在數學社、且不在程式社」，兩種寫法的結果必定相同。']}],
+ table:{caption:'基本集合恆等式',head:['名稱','恆等式'],rows:[
+   ['交換律','A ∪ B = B ∪ A；A ∩ B = B ∩ A'],
+   ['結合律','(A ∪ B) ∪ C = A ∪ (B ∪ C)'],
+   ['分配律','A ∩ (B ∪ C) = (A ∩ B) ∪ (A ∩ C)'],
+   ['同一律','A ∪ ∅ = A；A ∩ U = A'],
+   ['補集律','A ∪ A′ = U；A ∩ A′ = ∅'],
+   ['德摩根定律','(A ∪ B)′ = A′ ∩ B′；(A ∩ B)′ = A′ ∪ B′']],hi:[5]},
+ build(stage,ctx){
+  const U=[1,2,3,4,5,6,7,8,9,10],A=[1,2,3,4,5,6],B=[4,5,6,7,8],C=[2,5,9,10],D=[7,8,9,10];
+  const comp=X=>U.filter(x=>!X.includes(x));
+  const inter=(X,Y)=>U.filter(x=>X.includes(x)&&Y.includes(x));
+  const uni=(X,Y)=>U.filter(x=>X.includes(x)||Y.includes(x));
+  const eq=(X,Y)=>X.length===Y.length&&X.every(x=>Y.includes(x));
+  const fmt=X=>X.length?'{'+X.join(', ')+'}':'∅';
+  const steps=[
+   {caption:'德摩根定律 1：(A ∪ B)′ 與 A′ ∩ B′ 是否相同？',l:['(A ∪ B)′',comp(uni(A,B))],r:['A′ ∩ B′',inter(comp(A),comp(B))]},
+   {caption:'德摩根定律 2：(A ∩ B)′ 與 A′ ∪ B′',l:['(A ∩ B)′',comp(inter(A,B))],r:['A′ ∪ B′',uni(comp(A),comp(B))]},
+   {caption:'分配律：A ∩ (B ∪ C) 與 (A ∩ B) ∪ (A ∩ C)',l:['A ∩ (B ∪ C)',inter(A,uni(B,C))],r:['(A ∩ B) ∪ (A ∩ C)',uni(inter(A,B),inter(A,C))]},
+   {caption:'不交集：A 與 D 的交集為空，所以 A 與 D 不交集',l:['A ∩ D',inter(A,D)],r:['∅',[]]}
+  ].map(s=>({caption:s.caption,run:(c)=>{
+    c.append(H('p',null,`U = {1,…,10}，A = ${fmt(A)}，B = ${fmt(B)}，C = ${fmt(C)}，D = ${fmt(D)}`));
+    c.append(H('p',null,`${s.l[0]} = ${fmt(s.l[1])}`),H('p',null,`${s.r[0]} = ${fmt(s.r[1])}`));
+    c.append(H('p',{style:'font-weight:700;color:var(--ink)'},eq(s.l[1],s.r[1])
+      ?'兩邊相等 ✓（此例成立；一般情況需用文氏圖或元素論證）':'兩邊不相等'));
+  }}));
+  ctx.stepper(steps);
+ }},
+
+{id:'counting-applications', title:'計數的應用：IP、DNS 與圖像位元',
+desc:[
+  'IPv4 位址是每台上網裝置的 32 位元編號，共有 2³² = 4,294,967,296 種不同的位元組合，因此最多約 42.9 億個位址。為方便記憶，每 8 位元轉成 0 到 255 的整數：10101000.00000001.00000111.00000000 寫成 168.1.7.0。IPv6 使用 128 位元，位址數為 2¹²⁸。',
+  'DNS（Domain Name System）把英文網域名稱對應到數字 IP 位址。在 www.example.com 中，example.com 是網域名稱，www 是主機名稱（hostname）。記住 www.youtube.com 比記住 168.112.0.12 這樣的數字容易。',
+  '圖像的每個像素用若干位元表示顏色：b 個位元可表示 2ᵇ 種顏色；W × H 像素、每像素 b 位元的圖片共需 W · H · b 個位元。來源投影片的 IP Address、DNS 與 Images in Computers 頁的圖片與位元計算為教科書內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'IPv4 / IPv6',def:'網際網路協定的位址格式，分別為 32 位元與 128 位元。'},
+  {term:'DNS',def:'把網域名稱（如 youtube.com）轉換成 IP 位址的系統。'},
+  {term:'主機名稱',def:'網域名稱前面的部分，例如 www。'},
+  {term:'位元（bit）',def:'0 或 1 的最小資料單位；b 位元可有 2ᵇ 種組合。'}],
+ cases:[{title:'日常情境：每個像素的顏色數',text:[
+   '一個像素用 8 位元表示，可有 2⁸ = 256 種顏色（或灰階等級）；用 24 位元則有 2²⁴ 種顏色。位元多一位，可表示的組合數就加倍。']}],
+ table:{caption:'DNS 對照表（簡化，取自來源投影片）',head:['網域名稱','IP 位址'],rows:[
+   ['youtube.com','168.112.0.15'],['example.com','167.3.22.19'],['Google.com','168.0.1.3']],hi:[]},
+ build(stage,ctx){
+  const bits=['10101000','00000001','00000111','00000000'];
+  const steps=bits.map((b,i)=>({caption:`第 ${i+1} 組 8 位元：${b} = ${parseInt(b,2)}`,run:(c)=>{
+    c.append(H('div',{style:'display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:8px 0'},
+      bits.slice(0,i+1).map((x,j)=>H('div',{style:`padding:10px 12px;border-radius:12px;border:2px solid var(--border);background:${j===i?'var(--hi)':'var(--card2)'};color:var(--ink);text-align:center`},
+        H('div',{style:'font-family:monospace;font-size:14px'},x),H('div',{style:'font-size:20px;font-weight:700'},String(parseInt(x,2)))))));
+    c.append(H('p',{style:'font-weight:700;color:var(--ink)'},bits.slice(0,i+1).map(x=>parseInt(x,2)).join('.')+(i<3?'.…':'')));
+  }}));
+  ctx.stepper(steps.concat([{caption:'IPv4 共 2³² = 4,294,967,296 種位元組合，所以最多 42.9 億個位址',run:(c)=>{
+    c.append(H('p',{style:'font-size:18px;font-weight:700;color:var(--ink);text-align:center;padding:16px'},'2³² = 4,294,967,296 個 IPv4 位址'));
+  }}]));
+  const dns=[['youtube.com','168.112.0.15'],['example.com','167.3.22.19'],['Google.com','168.0.1.3']];
+  const dOut=H('p',{style:'font-size:16px;color:var(--ink);min-height:26px'});
+  stage.append(H('h4',{style:'margin:18px 0 4px'},'互動：DNS 查詢（網域名稱 → IP 位址）'),
+    H('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'},dns.map(([n,ip])=>ctx.btn(n,()=>{dOut.textContent=`${n}  →  ${ip}`;}))),dOut);
+  let bpp=8;
+  const imgOut=H('p',{style:'font-size:16px;line-height:1.9;color:var(--ink)'});
+  const bR=H('input',{type:'range',min:1,max:24,value:8,oninput:e=>{bpp=+e.target.value;drawImg();}});
+  function drawImg(){
+    const W=100,Hh=100;
+    imgOut.textContent=`每像素 ${bpp} 位元 → 2^${bpp} = ${2**bpp} 種顏色；一張 ${W} × ${Hh} 像素的圖片需要 ${W} × ${Hh} × ${bpp} = ${(W*Hh*bpp).toLocaleString('en-US')} 位元。`;
+  }
+  stage.append(H('h4',{style:'margin:18px 0 4px'},'互動：圖像的位元數'),H('p',null,'每像素位元數 b = ',bR),imgOut);
+  drawImg();
+ }},
+
+{id:'permutation-repetition', title:'重複排列',
+desc:[
+  '若物件中有重複，直接用 P(n, r) 會把相同的字串算成不同的排列。以 AAB 為例：直接算 3 × 2 × 1 = 6，但交換兩個 A 不會產生新字串，AAB、ABA、BAA 各被算了 2 次，正確答案是 3 種。',
+  '一般公式：若 n 個物件中，第 1 種有 n₁ 個、第 2 種有 n₂ 個……第 k 種有 nₖ 個（n₁ + … + nₖ = n），則不同排列數為 n! / (n₁! · n₂! · … · nₖ!)。做法是先把所有排列當成各物件不同，再除以每種重複次數的階乘。',
+  '例如 MISSISSIPPI 共 11 個字母，I 有 4 個、S 有 4 個、P 有 2 個、M 有 1 個：11! / (4! · 4! · 2! · 1!) = 34,650。來源投影片的 Permutation with Repetition 頁為文字與圖片，此處的公式推導與字母計數互動為教科書內容。'],
+ glossary:[
+  {term:'重複排列',def:'物件有相同者時的排列數，需除以各重複次數的階乘。'},
+  {term:'多項排列係數',def:'n! / (n₁! n₂! … nₖ!)，即字母重複時的排列數。'},
+  {term:'可區分',def:'排列時把相同字母視為不同物件所得到的計數，會多算。'}],
+ cases:[{title:'例 4-4-5：MISSISSIPPI 的排列數',text:[
+   '字母計數 M:1、I:4、S:4、P:2，共 11 個字母。排列數 = 11! / (1! · 4! · 4! · 2!) = 34,650。']}],
+ build(stage,ctx){
+  const naive=['AAB','ABA','BAA'];
+  ctx.stepper([
+   {caption:'AAB 的所有排列：只有 AAB、ABA、BAA 三種不同字串',run:(c)=>{
+     c.append(H('div',{style:'display:flex;gap:10px;justify-content:center;flex-wrap:wrap;font-size:20px;font-weight:700;color:var(--ink);margin:12px 0'},naive.map(x=>H('span',{style:'padding:8px 14px;border:1px solid var(--border);border-radius:10px;background:var(--card2)'},x))));
+     c.append(H('p',null,'相同字母交換位置得到的字串相同，所以不能直接用 3! = 6。'));}},
+   {caption:'修正：3! / 2! = 6 / 2 = 3，除以 A 重複次數的階乘',run:(c)=>{
+     c.append(H('p',{style:'font-size:18px;font-weight:700;text-align:center;padding:18px;color:var(--ink)'},'3! / 2! = 6 / 2 = 3'));}}
+  ]);
+  const WORDS=['AAB','BANANA','SUCCESS','MISSISSIPPI'];
+  const out=H('div');
+  function calc(w){
+    const n=w.length,m={};for(const ch of w)m[ch]=(m[ch]||0)+1;
+    let d=fact(n);const parts=[];
+    for(const k of Object.keys(m).sort()){d/=fact(m[k]);parts.push(`${k}:${m[k]}`);}
+    return {n,m,ans:Math.round(d),parts};
+  }
+  function render(w){
+    const r=calc(w);out.innerHTML='';
+    out.append(H('p',null,`字母計數：${r.parts.join('，')}（共 ${r.n} 個字母）`),
+      H('p',null,`若視為全部不同，共 ${r.n}! = ${fact(r.n).toLocaleString('en-US')} 種`),
+      H('p',{style:'font-weight:700;color:var(--ink)'},`不同排列數 = ${r.n}! / (${Object.keys(r.m).sort().map(k=>r.m[k]+'!').join(' · ')}) = ${r.ans.toLocaleString('en-US')}`));
+  }
+  stage.append(H('h4',{style:'margin:18px 0 4px'},'互動：選一個單字計算重複排列'),
+    H('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin:8px 0'},WORDS.map(w=>ctx.btn(w,()=>render(w)))),out);
+  render('AAB');
+ }},
+
+{id:'combination-repetition', title:'重複組合',
+desc:[
+  '重複組合：從 n 種不同類型中取 r 個，同一類型可以取多次，且不考慮順序，只記錄「每種各取幾個」。方法數為 C(n + r − 1, r)。',
+  '星星與隔板法（stars and bars）：用 r 顆 ★ 代表要取的物件，用 n − 1 條隔板 | 把它們分成 n 段，第 i 段的星星數就是第 i 種的數量。這樣的符號排列共有 r + n − 1 個，從中選出 r 個位置放星星，即得 C(r + n − 1, r)。',
+  '來源投影片第 65 頁的糖果例題：藍、紅、綠三色糖果，買 3 顆共 10 種組合，與 C(3 + 3 − 1, 3) = C(5, 3) = 10 相符。Combinations with Repetition 頁為圖片，星星與隔板的說明為教科書內容。'],
+ glossary:[
+  {term:'重複組合',def:'從 n 種類型中取 r 個（可重複、不計順序）的方法數 C(n + r − 1, r)。'},
+  {term:'星星與隔板',def:'用 ★ 與 | 的排列來對應重複組合的一種計數技巧。'}],
+ cases:[{title:'例：糖果店',text:['Mike 從藍、紅、綠三色糖果中買 3 顆，只看各色數量：共 C(5, 3) = 10 種。例如 (3, 0, 0)、(2, 1, 0)、(1, 1, 1) 都是其中之一。']}],
+ table:{caption:'重複組合 vs 一般組合',head:['情境','公式','糖果例（n=3, r=3）'],rows:[
+   ['一般組合（不重複選同類）','C(n, r)','無法直接套用（類型只有 3 種）'],
+   ['重複組合（同類可多次）','C(n + r − 1, r)','C(5, 3) = 10']],hi:[1]},
+ build(stage,ctx){
+  const combos=comps(3,3);
+  ctx.stepper(combos.map((cb,i)=>({caption:`第 ${i+1} 種：藍 ${cb[0]}、紅 ${cb[1]}、綠 ${cb[2]}`,run:(c)=>{
+    c.append(H('div',{style:'font-size:24px;font-weight:700;text-align:center;letter-spacing:4px;color:var(--ink);margin:12px 0'},
+      '★'.repeat(cb[0])+'|'+'★'.repeat(cb[1])+'|'+'★'.repeat(cb[2])));
+    c.append(H('p',null,`目前 ${i+1} / ${combos.length} 種；★ 數 = 每色糖果數，| 為隔板`));}})));
+  let n=3,r=3;
+  const out=H('div');
+  const nR=H('input',{type:'range',min:1,max:6,value:3,oninput:e=>{n=+e.target.value;draw();}});
+  const rR=H('input',{type:'range',min:0,max:8,value:3,oninput:e=>{r=+e.target.value;draw();}});
+  function draw(){
+    out.innerHTML='';
+    const enumN=comps(n,r).length;
+    out.append(H('p',null,`C(${n} + ${r} − 1, ${r}) = C(${n+r-1}, ${r}) = ${C(n+r-1,r)}`),
+      H('p',null,`驗算（列舉每種數量的分配）：${enumN} 種 ${enumN===C(n+r-1,r)?'✓ 相同':'✗ 不同'}`));
+  }
+  stage.append(H('h4',{style:'margin:18px 0 4px'},'互動：調整類型數 n 與取出數 r'),H('p',null,'類型數 n = ',nR),H('p',null,'取出數 r = ',rR),out);
+  draw();
+ }},
+
+{id:'lattice-paths', title:'格子路徑',
+desc:[
+  '格子路徑（例題 4-4-6）：從左下角走到右上角，每一步只能往右或往上。若要往右 m 步、往上 n 步，每條路徑就是 m + n 步中選出 m 步往右的方式，路徑數為 C(m + n, m)。',
+  '若某些格點不能經過（例題中的紅點），可以用「加法原理」或直接以動態規劃計數：每個格點的路徑數 = 左邊格點 + 下面格點，禁止點的數值設為 0。',
+  '來源投影片第 64 頁的格子圖為圖片，此處的網格與計數互動為教科書內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'格子路徑',def:'在格點網格上只往右或往上移動的路線。'},
+  {term:'禁止點',def:'路徑不能經過的格點，計數時其值為 0。'}],
+ cases:[{title:'例 4-4-6：格子路徑的選擇',text:[
+   '不限制時，往右 m、往上 n 的路徑數為 C(m + n, m)。例如 3 × 3 網格（右 3 步、上 3 步）共 C(6, 3) = 20 條。']}],
+ build(stage,ctx){
+  let m=3,n=3,bx=1,by=1,useBlock=false;
+  const out=H('div');
+  function paths(m,n,blk){
+    const W=[];
+    for(let y=0;y<=n;y++){W[y]=[];for(let x=0;x<=m;x++){
+      if(blk&&x===bx&&y===by){W[y][x]=0;continue;}
+      if(x===0&&y===0){W[y][x]=1;continue;}
+      W[y][x]=(x>0?W[y][x-1]:0)+(y>0?W[y-1][x]:0);}}
+    return W;
+  }
+  function draw(){
+    if(bx>m)bx=m; if(by>n)by=n;
+    bxR.max=String(m);byR.max=String(n);bxR.value=String(bx);byR.value=String(by);
+    out.innerHTML='';
+    const W=paths(m,n,useBlock),kids=[],S=44,OX=40,OY=30;
+    for(let y=0;y<n;y++)for(let x=0;x<m;x++)kids.push(E('rect',{x:OX+x*S,y:OY+(n-1-y)*S,width:S,height:S,style:'fill:none;stroke:var(--border)'}));
+    for(let y=0;y<=n;y++)for(let x=0;x<=m;x++){
+      const cx=OX+x*S,cy=OY+(n-y)*S,blocked=useBlock&&x===bx&&y===by;
+      kids.push(E('circle',{cx:cx,cy:cy,r:11,style:`fill:${blocked?'var(--bad)':'var(--card2)'};stroke:var(--ink2)`}));
+      kids.push(T(cx,cy,String(W[y][x]),`fill:${blocked?'#fff':'var(--ink)'};font-size:11px;font-weight:700`));
+    }
+    out.append(ctx.svg(OX*2+m*S,OY*2+n*S,null,kids));
+    const total=W[n][m];
+    out.append(H('p',null,`從左下 (0,0) 到右上 (${m},${n})：${useBlock?`禁止點 (${bx},${by})`:'無禁止點'}`),
+      H('p',{style:'font-weight:700;color:var(--ink)'},useBlock?`動態規劃結果：${total} 條`:`C(${m}+${n}, ${m}) = C(${m+n}, ${m}) = ${C(m+n,m)}；動態規劃驗算 ${total} ${total===C(m+n,m)?'✓':'✗'}`));
+  }
+  const mR=H('input',{type:'range',min:1,max:6,value:3,oninput:e=>{m=+e.target.value;draw();}});
+  const nR=H('input',{type:'range',min:1,max:6,value:3,oninput:e=>{n=+e.target.value;draw();}});
+  const bxR=H('input',{type:'range',min:0,max:6,value:1,oninput:e=>{bx=+e.target.value;draw();}});
+  const byR=H('input',{type:'range',min:0,max:6,value:1,oninput:e=>{by=+e.target.value;draw();}});
+  const cb=H('input',{type:'checkbox',onchange:e=>{useBlock=e.target.checked;draw();}});
+  stage.append(H('p',null,'往右步數 m = ',mR),H('p',null,'往上步數 n = ',nR),
+    H('p',null,cb,' 設定禁止點；x = ',bxR,'　y = ',byR),out);
+  draw();
+ }},
+
+{id:'binomial-examples', title:'二項式定理例題',
+desc:[
+  '二項式定理的係數就是組合數。(a + b)ⁿ 中，aⁿ⁻ᵏbᵏ 的係數為 C(n, k)。若底數含係數，例如 (cx + dy)ⁿ，項 xⁿ⁻ᵏyᵏ 的係數為 C(n, k) · cⁿ⁻ᵏ · dᵏ。',
+  '求某一項係數的步驟：先決定 b（或 y）的次方 k，算 C(n, k)，再把底數的係數乘上對應次方。',
+  '來源投影片第 70 至 74 頁的帕斯卡三角形與二項式定理為圖片與文字；例題 4-5-1 只有標題，此處的三個例子為教科書內容（來源投影片為圖片，此例為教科書內容）。'],
+ glossary:[
+  {term:'項的係數',def:'展開式中某個單項式前面的數字。'},
+  {term:'二項式係數',def:'C(n, k)，即展開式中 bᵏ 那一項的基本係數。'}],
+ cases:[{title:'例：(a + b)⁵ 的 a³b²',text:['係數 = C(5, 2) = 10。取兩個 b 的位置有 10 種，每種對應一項 a³b²。']}],
+ build(stage,ctx){
+  const ex=[
+    {n:3,k:2,c:1,d:-1,label:'(x − y)³ 中 x¹y² 的係數',cap:'(x − y)³：y 的次方 k = 2，係數 = C(3, 2) · 1¹ · (−1)² = 3'},
+    {n:4,k:2,c:2,d:3,label:'(2x + 3y)⁴ 中 x²y² 的係數',cap:'(2x + 3y)⁴：y 的次方 k = 2，係數 = C(4, 2) · 2² · 3² = 6 · 4 · 9 = 216'},
+    {n:5,k:2,c:1,d:1,label:'(a + b)⁵ 中 a³b² 的係數',cap:'(a + b)⁵：b 的次方 k = 2，係數 = C(5, 2) = 10'}];
+  ctx.stepper(ex.map(e=>({caption:e.cap,run:(c)=>{
+    const val=C(e.n,e.k)*(e.c**(e.n-e.k))*(e.d**e.k);
+    c.append(H('p',{style:'font-size:18px;font-weight:700;color:var(--ink)'},e.label+' = '+val));
+    c.append(H('p',null,`= C(${e.n}, ${e.k}) · (${e.c})^${e.n-e.k} · (${e.d})^${e.k} = ${C(e.n,e.k)} · ${e.c**(e.n-e.k)} · ${e.d**e.k}`));
+  }})));
+  let n=4,k=2,cc=2,dd=3;
+  const out=H('p',{style:'font-size:16px;line-height:1.9;color:var(--ink)'});
+  const nR=H('input',{type:'range',min:1,max:8,value:4,oninput:e=>{n=+e.target.value;if(k>n)k=n;kR.max=String(n);kR.value=String(k);draw();}});
+  const kR=H('input',{type:'range',min:0,max:8,value:2,oninput:e=>{k=+e.target.value;if(k>n)k=n;draw();}});
+  const cR=H('input',{type:'range',min:1,max:4,value:2,oninput:e=>{cc=+e.target.value;draw();}});
+  const dR=H('input',{type:'range',min:1,max:4,value:3,oninput:e=>{dd=+e.target.value;draw();}});
+  function draw(){
+    kR.max=String(n);if(k>n){k=n;}kR.value=String(k);
+    const val=C(n,k)*(cc**(n-k))*(dd**k);
+    out.textContent=`(${cc}x + ${dd}y)^${n} 中 x^${n-k}y^${k} 的係數 = C(${n}, ${k}) · ${cc}^${n-k} · ${dd}^${k} = ${val}`;
+  }
+  stage.append(H('h4',{style:'margin:18px 0 4px'},'互動：求任一項的係數'),H('p',null,'冪次 n = ',nR),H('p',null,'y 的次方 k = ',kR),
+    H('p',null,'x 的係數 c = ',cR,'　y 的係數 d = ',dR),out);
+  draw();
+ }},
+
+{id:'coding-permutation-product', title:'程式課：排列、笛卡兒積與子集合',
+desc:[
+  '程式課（Coding Lesson，來源投影片第 68 頁）：寫一個 permutation() 函式，輸入任意陣列，回傳陣列元素的所有排列。做法是遞迴：每個元素依序放在第一位，其餘元素再做 permutation()。',
+  '笛卡兒積可用巢狀迴圈產生：外層取 A 的每個元素、內層取 B 的每個元素，得到所有有序對，共 |A| · |B| 個。',
+  '來源投影片第 78 頁的 Coding Lesson 只有標題，子集合的程式寫法為教科書內容：用 0 到 2ⁿ − 1 的二進位數表示「每個元素選或不選」（來源投影片為圖片與標題，此例為教科書內容）。'],
+ glossary:[
+  {term:'遞迴',def:'函式呼叫自己，把大問題拆成較小的同類問題。'},
+  {term:'巢狀迴圈',def:'迴圈內再放迴圈，用於列出笛卡兒積。'},
+  {term:'冪集的程式法',def:'列舉 0 到 2ⁿ − 1，每個 bit 代表一個元素是否被選取。'}],
+ cases:[{title:'程式對照',text:[
+   'permutation([a,b,c]) 會回傳 6 個陣列，對應數學上的 P(3, 3) = 3! = 6。',
+   'product([1,2,3],[a,b]) 會回傳 6 個有序對，對應 |A × B| = 3 × 2 = 6。']}],
+ build(stage,ctx){
+  const PERM_CODE=[
+    'function permutation(arr) {',
+    '  if (arr.length <= 1) return [arr];',
+    '  const result = [];',
+    '  arr.forEach((x, i) => {',
+    '    const rest = [...arr.slice(0, i), ...arr.slice(i + 1)];',
+    '    permutation(rest).forEach(p => result.push([x, ...p]));',
+    '  });',
+    '  return result;',
+    '}'].join('\n');
+  const PROD_CODE=[
+    'function product(A, B) {',
+    '  const out = [];',
+    '  for (const a of A) for (const b of B) out.push([a, b]);',
+    '  return out;',
+    '}'].join('\n');
+  const codeBox=(t)=>H('div',{style:'white-space:pre;font-family:monospace;font-size:14px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:12px;color:var(--ink);overflow:auto'},t);
+  const items=['a','b','c'];
+  const groups=items.map((x,i)=>{const rest=[...items.slice(0,i),...items.slice(i+1)];return {x,rest,res:perms(rest).map(p=>[x,...p])};});
+  const steps=[{caption:'permutation 原始碼：遞迴版本',run:(c)=>c.append(codeBox(PERM_CODE))}];
+  groups.forEach((g,i)=>steps.push({caption:`第 ${i+1} 步：${g.x} 放在第一位，其餘 [${g.rest.join(', ')}] 遞迴排列`,run:(c)=>{
+    c.append(H('p',null,`第一位 = ${g.x}；rest = [${g.rest.join(', ')}]`));
+    c.append(H('div',{style:'display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-weight:700;color:var(--ink)'},
+      groups.slice(0,i+1).flatMap(q=>q.res).map(p=>H('span',{style:'padding:6px 12px;border:1px solid var(--border);border-radius:10px;background:var(--hi)'},`[${p.join(', ')}]`))));
+    c.append(H('p',null,`目前累積 ${groups.slice(0,i+1).reduce((a,q)=>a+q.res.length,0)} / 6 個排列`));
+  }}));
+  steps.push({caption:'笛卡兒積的程式寫法：巢狀迴圈',run:(c)=>c.append(codeBox(PROD_CODE))});
+  steps.push({caption:'子集合（冪集）的程式寫法：以二進位 mask 列舉 2ⁿ 種選法',run:(c)=>{
+    c.append(codeBox(['function powerset(arr) {','  const out = [];','  for (let mask = 0; mask < (1 << arr.length); mask++)','    out.push(arr.filter((_, i) => mask & (1 << i)));','  return out;','}'].join('\n')));
+    c.append(H('p',null,'例如 arr = [a, b]：mask 0..3 → [], [a], [b], [a, b]，共 2² = 4 個子集合。'));}});
+  ctx.stepper(steps);
  }}
 ]);
 </script></body></html>

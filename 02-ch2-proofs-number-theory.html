@@ -25,6 +25,10 @@ const para = (t, st) => E('p', st ? {style: st} : null, t);
 const numInput = (val, max) => E('input', {type: 'number', min: 1, max: max, value: val,
   style: 'width:120px;padding:6px;font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:6px'});
 
+const code = txt => E('div', {style: 'font-family:Consolas,ui-monospace,monospace;white-space:pre;overflow-x:auto;background:var(--card2);border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:13px;line-height:1.6;margin-top:10px'}, txt);
+const primesBelow = m => { const r = []; for (let k = 2; k < m; k++) if (isPrime(k)) r.push(k); return r; };
+function nthPrime(n) { let c = 0, k = 1; while (c < n) { k++; if (isPrime(k)) c++; } return k; }
+
 function tile(c, a, b, q, r, note) {
   const k = Math.min(440 / a, 150 / b), W = a * k, H = b * k;
   const kids = [SE('rect', {x: 10, y: 10, width: W, height: H, style: 'fill:var(--card2);stroke:var(--border)'})];
@@ -37,16 +41,16 @@ function tile(c, a, b, q, r, note) {
 }
 
 Shell.mount({chapter: 'Chapter 2 · 證明與數論', num: '02', title: '證明與數論',
-  lead: '從反例、窮舉、直接證明、逆否與反證，到數學歸納法，再用歐幾里得演算法與質數、尤拉 φ 函數進入數論。',
-  chips: [{t: '9 個概念'}, {t: '進階', c: 'c2'}, {t: '證明技巧'}],
-  stats: [{k: '概念數', v: '9'}, {k: '證明技巧', v: '5'}, {k: '數論概念', v: '4'}],
+  lead: '從反例、窮舉、直接證明、逆否與反證，到數學歸納法，再用歐幾里得演算法與質數、尤拉 φ 函數進入數論。學習前請先確認已掌握第 1 章 1-1 的邏輯規則（來源投影片 3）。',
+  chips: [{t: '12 個概念'}, {t: '進階', c: 'c2'}, {t: '證明技巧'}],
+  stats: [{k: '概念數', v: '12'}, {k: '證明技巧', v: '5'}, {k: '數論概念', v: '7'}],
   indexHref: 'index.html', prevHref: '01-ch1-formal-logic.html', prevTitle: 'Chapter 1 形式邏輯',
   nextHref: '03-ch3-recursion-algorithms.html', nextTitle: 'Chapter 3 遞迴與演算法分析'},
 [
 {id: 'counterexample', title: '反例（Find Counterexample）',
  desc: [
   '數學證明的目標，是說明假設必定邏輯地推出結論。若命題是「對所有元素都成立」的全稱命題，只要找到一個使假設成立、結論卻不成立的例子（反例），就足以推翻它。',
-  '來源以費馬最後定理說明：費馬在 1637 年寫下此猜想並宣稱有證明，但之後 357 年都沒有正確證明。20 世紀後半用電腦在 400 萬以內的質數範圍找反例，都沒找到；但「找不到反例」不等於命題正確。1995 年 Andrew Wiles 才給出證明。',
+  '來源以費馬最後定理說明：費馬在 1637 年寫下此猜想並宣稱有證明（「書邊空白太小，寫不下」），但之後 357 年都沒有正確證明。20 世紀後半用電腦驗證了質數 400 萬以內的範圍，都沒找到反例；但「找不到反例」不等於命題正確。1995 年 Andrew Wiles 才給出證明，因其用了費馬時代尚未發明的技巧，人們至今仍懷疑費馬當年的證明方式。',
   '互動例：「對所有正整數 n，n² − n + 41 都是質數」對 n = 1 到 40 都成立，但 n = 41 時值為 1681 = 41 × 41。一個反例就夠了。'],
  glossary: [
   {term: '全稱命題', def: '對某個範圍內的所有元素都成立的敘述，例如「對所有正整數 n…」。'},
@@ -199,7 +203,8 @@ Shell.mount({chapter: 'Chapter 2 · 證明與數論', num: '02', title: '證明�
  cases: [{title: '日常情境：地板磚鋪設', text: ['一塊 420 cm × 66 cm 的地板，要用邊長相同、不切割的正方形地磚鋪滿，地磚邊長最大為多少？', '答案就是 gcd(420, 66) = 6 cm。每一步的餘數就是剩下還沒鋪的長條寬度，與動畫的步驟完全對應。']}],
  build(stage, ctx) {
   const A = 420, B = 66;
-  const steps = [{caption: `求 gcd(${A}, ${B})：先以大數除以小數，取餘數。`, run(c) { tile(c, A, B, 0, 0, `矩形寬 ${A}、高 ${B}，尚未切割。`); }}];
+  const steps = [{caption: '先回想小學手算：420 = 6 × 70，66 = 6 × 11，70 與 11 互質，所以 gcd = 6。', run(c) { c.append(para('手算：420 ÷ 6 = 70，66 ÷ 6 = 11，最大公因數為 6。')); }},
+    {caption: `改用演算法：先以大數除以小數，取餘數。`, run(c) { tile(c, A, B, 0, 0, `矩形寬 ${A}、高 ${B}，尚未切割。`); }}];
   let a = A, b = B;
   while (b > 0) {
     const q = Math.floor(a / b), r = a % b, aa = a, bb = b;
@@ -210,6 +215,9 @@ Shell.mount({chapter: 'Chapter 2 · 證明與數論', num: '02', title: '證明�
   const g = a;
   steps.push({caption: `餘數為 0，演算法停止。最後的除數 ${g} 即為最大公因數：gcd(${A}, ${B}) = ${g}`,
     run(c) { tile(c, g, g, 1, 0, `剛好由 1 個 ${g} × ${g} 正方形鋪滿，沒有剩餘。`); }});
+  steps.push({caption: '歐幾里得演算法（EUCLID）偽碼：餘數不斷變小，直到為 0。', run(c) {
+    c.append(code('function gcd(a, b):\n    while b ≠ 0:\n        r ← a mod b\n        a ← b\n        b ← r\n    return a'));
+    c.append(para(`以 gcd(${A}, ${B}) 執行：${A} mod ${B} = 24 → ${B} mod 24 = 18 → 24 mod 18 = 6 → 18 mod 6 = 0，回傳 6。`)); }});
   ctx.stepper(steps);
  }
 },
@@ -256,6 +264,62 @@ Shell.mount({chapter: 'Chapter 2 · 證明與數論', num: '02', title: '證明�
     ctx.btn('97', () => { inp.value = 97; render(); }),
     ctx.btn('289 (17²)', () => { inp.value = 289; render(); })), out);
   render();
+  stage.append(code('function isPrime(n):\n    if n < 2: return false\n    for d ← 2 while d × d ≤ n:\n        if n mod d = 0: return false\n    return true'));
+ }
+},
+{id: 'nth-prime', title: '第 n 個質數（nthPrime）（Coding Lesson）',
+ desc: [
+  '題目：質數列表 2、3、5、7、11、13 …… 的第 999 個是多少？寫一個函式 nthPrime(n)，輸入正整數 n，回傳列表中第 n 個質數。',
+  '做法：從 2 開始逐一用 isPrime 檢查，每找到一個質數就計數，計數到 n 為止（不必事先列出質數表）。',
+  '注意：第 999 個質數是 7907；第 1000 個質數才是 7919。'],
+ glossary: [
+  {term: '第 n 個質數', def: '從小到大排列的質數列表中排在第 n 位的質數，例如第 1 個是 2。'},
+  {term: '計數器', def: '在迴圈中記錄已找到幾個質數的變數。'}],
+ cases: [{title: '日常情境：依序編號的設備', text: ['機房的設備依質數編號，給定「第幾號」，就要算出實際的編號。', 'nthPrime 把「第幾個」轉換成對應的質數；計數器負責記住已經數到第幾個。']}],
+ review: ['nthPrime(n)：從 k = 2 起，每遇到質數就計數，計數到 n 時回傳 k。', '第 999 個質數是 7907；第 1000 個質數是 7919。'],
+ build(stage, ctx) {
+  const ps = []; for (let k = 2; ps.length < 1000; k++) if (isPrime(k)) ps.push(k);
+  const PSEUDO = 'function nthPrime(n):\n    count ← 0\n    k ← 1\n    while count < n:\n        k ← k + 1\n        if isPrime(k): count ← count + 1\n    return k';
+  ctx.stepper([
+   {caption: '問題：質數列表 2, 3, 5, 7, 11, 13, … 的第 999 個是多少？先看前 6 個。', run(c) {
+     const g = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px'});
+     ps.slice(0, 6).forEach((p, i) => g.append(E('span', {class: 'chip c2'}, `第 ${i + 1} 個：${p}`)));
+     c.append(g); }},
+   {caption: '想法：從 k = 2 開始逐一檢查 isPrime(k)，每找到一個質數就計數，計數到 n 時回傳 k。以 n = 6 為例。', run(c) {
+     c.append(code(PSEUDO));
+     const g = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px'});
+     ps.slice(0, 6).forEach((p, i) => g.append(E('span', {class: 'chip c1'}, `${p} → 計數 ${i + 1}`)));
+     c.append(g, para(`n = 6 時，計數到 6 的那個質數是 13，回傳 ${nthPrime(6)}。`)); }},
+   {caption: '對 n = 999 執行：最後幾個被計數的質數依序為 …… 7907，第 999 個是 7907。', run(c) {
+     const g = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px'});
+     for (let i = 994; i < 999; i++) g.append(E('span', {class: 'chip ' + (i === 998 ? 'c3' : 'c1')}, `第 ${i + 1} 個：${ps[i]}`));
+     c.append(g, para(`nthPrime(999) = ${nthPrime(999)}`, 'font-weight:700;margin-top:10px')); }},
+   {caption: '注意：題目問的是第 999 個，答案為 7907；第 1000 個質數 7919 不是此題答案。', run(c) {
+     c.append(para(`nthPrime(1000) = ${nthPrime(1000)}（僅供對照：第 1000 個質數）`)); }}
+  ]);
+ }
+},
+{id: 'number-theory-intro', title: '數論導論（Introduction to Number Theory）',
+ desc: [
+  '數論（number theory）是純數學的分支，主要研究整數與整數值函數。在被用於密碼學之前，它本身就是一個純粹有趣的主題。',
+  '2-4 只是數論的入門；完整的數論與密碼學課程，來源投影片指向 Udemy 上的課程。',
+  '下方互動：把質數相乘很容易，但給定乘積、反推質因數卻很困難。RSA 等密碼學正是依賴這個不對稱性。'],
+ glossary: [
+  {term: '數論', def: '研究整數與整數值函數性質的純數學分支。'},
+  {term: 'RSA 演算法', def: '公開金鑰密碼系統，安全性依賴大整數難以分解為質因數。'}],
+ cases: [{title: '日常情境：兩把大鑰匙', text: ['把兩個已知的大質數相乘，電腦幾乎瞬間完成；但只給乘積，要找回那兩個質數卻很費力。', 'RSA 的安全性就來自這個「相乘容易、分解困難」的落差。']}],
+ build(stage, ctx) {
+  const N = 1022117;
+  ctx.stepper([
+   {caption: '數論研究整數的性質。先從小數看：3 × 5 = 15，相乘很快。', run(c) { c.append(para('3 × 5 = 15（相乘容易）')); }},
+   {caption: '反過來，給定 15，找它的質因數很容易：15 = 3 × 5。', run(c) { c.append(para('15 → 3 × 5（反推容易，因為數字小）')); }},
+   {caption: '給定 1022117，找它的質因數：只能從 2 開始逐一試除。', run(c) {
+     let t = 0, found = null;
+     for (let d = 2; d < N; d++) { t++; if (N % d === 0) { found = d; break; } }
+     c.append(para(`逐一試除，直到第 ${t} 次試除才找到最小的因數 ${found}。數字再大，試除次數就會爆炸性增加。`)); }},
+   {caption: '揭露答案：1022117 = 1009 × 1013。密碼學的安全性來自「相乘容易、分解困難」。', run(c) {
+     c.append(para('1022117 = 1009 × 1013 ✓（1009 與 1013 皆為質數）', 'font-weight:700')); }}
+  ]);
  }
 },
 {id: 'fundamental-theorem', title: '算術基本定理（質因數分解）（Fundamental Theorem）',
@@ -294,6 +358,38 @@ Shell.mount({chapter: 'Chapter 2 · 證明與數論', num: '02', title: '證明�
     ctx.btn('420', () => { inp.value = 420; render(); }),
     ctx.btn('1001', () => { inp.value = 1001; render(); })), out);
   render();
+  stage.append(code('function primeFactors(n):\n    factors ← []\n    p ← 2\n    while p × p ≤ n:\n        while n mod p = 0:\n            append p to factors\n            n ← n / p\n        p ← p + 1\n    if n > 1: append n to factors\n    return factors'));
+ }
+},
+{id: 'improved-prime-check', title: '質數判斷的改進（Part I / Part II）（Improved Prime Check）',
+ desc: [
+  'Part I 的想法：由算術基本定理，合數必有質因數。因此可用所有小於 n 的質數去除 n，若都除不盡，n 就是質數。以 101 為例，要用 2 到 97 共 25 個質數去除。',
+  'Part II：若 n 是合數，必有一個質因數 ≤ √n，因此只需檢查到 √n 即可。此上界為教科書內容（來源投影片 32 只有標題）。'],
+ glossary: [
+  {term: '√n 上界', def: '若 n 為合數，其最小質因數 ≤ √n；因此只需檢查到 √n。'},
+  {term: '試除法', def: '用候選因數逐一去除，檢查是否整除。'}],
+ cases: [{title: '日常情境：抽獎券篩選', text: ['工作人員依序用小質數試除號碼，最多只需試到號碼的平方根。第一個整除的質數出現時就停止，判斷會快很多。']}],
+ review: ['Part I：用所有小於 n 的質數檢查（101 需 25 次除法）。', 'Part II：只需檢查 p ≤ √n 的質數（101 只需 2、3、5、7 共 4 次）。'],
+ build(stage, ctx) {
+  const sq = Math.sqrt(101);
+  ctx.stepper([
+   {caption: 'Part I：用 101 之前的所有質數（2 到 97，共 25 個）去除 101。', run(c) {
+     const g = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px'});
+     primesBelow(101).forEach(p => g.append(E('span', {class: 'chip c2'}, `${p}→餘 ${101 % p}`)));
+     c.append(g, para('全部都除不盡 → 101 是質數 ✓')); }},
+   {caption: 'Part II：只需檢查 p ≤ √101 ≈ 10.05 的質數：2、3、5、7 共 4 個。', run(c) {
+     const g = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px'});
+     primesBelow(101).filter(p => p <= sq).forEach(p => g.append(E('span', {class: 'chip c2'}, `${p}→餘 ${101 % p}`)));
+     c.append(g, para(`全部都除不盡 → 101 是質數 ✓（4 次除法，而非 25 次）`)); }},
+   {caption: '以 91 測試：依序檢查 2、3、5、7；7 整除時立即停止：91 = 7 × 13。', run(c) {
+     const g = E('div', {style: 'display:flex;flex-wrap:wrap;gap:6px'});
+     let hit = null;
+     for (const p of primesBelow(92)) { if (p * p > 91) break; const dv = 91 % p === 0; g.append(E('span', {class: 'chip ' + (dv ? 'c3' : 'c2')}, `${p}→${dv ? '整除 ✗' : '餘 ' + (91 % p)}`)); if (dv) { hit = p; break; } }
+     c.append(g, para(`${hit} 整除 91，所以 91 是合數：91 = ${hit} × ${91 / hit}`, 'font-weight:700;margin-top:10px')); }},
+   {caption: '偽碼（Part I 寫法）：用所有小於 n 的質數去除；若任一整除即為合數。', run(c) {
+     c.append(code('function isPrimeByList(n):\n    if n < 2: return false\n    for each prime p with p < n:\n        if n mod p = 0: return false\n    return true'));
+     c.append(para('改進版只需把迴圈上限改為 p ≤ √n（見「質數判斷（isPrime）」概念的偽碼）。')); }}
+  ]);
  }
 },
 {id: 'totient', title: '尤拉 φ 函數（Totient）',
@@ -336,6 +432,8 @@ Shell.mount({chapter: 'Chapter 2 · 證明與數論', num: '02', title: '證明�
     ctx.btn('36', () => { inp.value = 36; render(); }),
     ctx.btn('150', () => { inp.value = 150; render(); })), out);
   render();
+  stage.append(para('投影片的 φ(150000) 原註為「目前未知」。由公式：150000 = 2⁴ × 3 × 5⁵，φ = 150000 × ½ × ⅔ × ⅘ = 40000。', 'margin-top:10px'));
+  stage.append(code('function phi(n):\n    result ← n\n    m ← n\n    for p ← 2 while p × p ≤ m:\n        if m mod p = 0:\n            while m mod p = 0: m ← m / p\n            result ← result × (p − 1) / p\n    if m > 1: result ← result × (m − 1) / m\n    return result'));
  }
 }
 ]);

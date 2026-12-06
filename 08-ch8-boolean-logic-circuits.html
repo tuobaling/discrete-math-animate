@@ -62,17 +62,94 @@ LG.venn=function(fn,mark){
 // Venn marker position for input pair (p,q).
 LG.mark=(p,q)=>p&&q?[160,100]:p?[75,100]:q?[245,100]:[20,30];
 
+
+// ---- 投影片例題共用工具（PF）----
+const PF={};
+PF.tbl=function(head,rows,hi){
+  const t=Shell.el('table',{class:'tbl'});
+  t.append(Shell.el('thead',null,Shell.el('tr',null,head.map(h=>Shell.el('th',null,h)))));
+  const b=Shell.el('tbody');
+  rows.forEach((r,i)=>b.append(Shell.el('tr',{class:(hi&&hi.indexOf(i)>=0)?'hi':null},r.map(c=>Shell.el('td',{style:'text-align:left'},c)))));
+  t.append(b); return t;
+};
+PF.proof=function(canvas,title,rows){
+  canvas.append(Shell.el('div',{style:'font:700 14px monospace;margin-bottom:6px;color:var(--ink)'},title));
+  canvas.append(PF.tbl(['推導','依據'],rows));
+};
+PF.C=['#e67e22','#2e86de','#27ae60','#8e44ad'];
+PF.kmap=function(canvas,cfg){
+  const R=cfg.rows.length, C=cfg.cols.length, cw=62, ch=50, ox=96, oy=40;
+  const W=ox+C*cw+12, H=oy+R*ch+12;
+  const pos={};
+  for(let r=0;r<R;r++) for(let c=0;c<C;c++) pos[cfg.mOf(r,c)]=[r,c];
+  const svg=Shell.svg(W,H,{});
+  svg.append(SV('text',{x:6,y:16,style:'fill:var(--muted);font:600 12px monospace'},cfg.rowName+' ↓  '+cfg.colName+' →'));
+  cfg.cols.forEach((lab,c)=>svg.append(SV('text',{x:ox+c*cw+cw/2,y:oy-12,'text-anchor':'middle',style:'fill:var(--ink);font:600 12px monospace'},lab)));
+  cfg.rows.forEach((lab,r)=>svg.append(SV('text',{x:ox-8,y:oy+r*ch+ch/2+5,'text-anchor':'end',style:'fill:var(--ink);font:600 12px monospace'},lab)));
+  for(let r=0;r<R;r++) for(let c=0;c<C;c++){
+    const m=cfg.mOf(r,c), on=!!cfg.vals[m], x=ox+c*cw, y=oy+r*ch;
+    svg.append(SV('rect',{x:x+2,y:y+2,width:cw-4,height:ch-4,rx:5,style:'fill:'+(on?'var(--accent-soft)':'var(--card2)')+';stroke:var(--border);stroke-width:1.5'}));
+    svg.append(SV('text',{x:x+cw/2,y:y+ch/2+5,'text-anchor':'middle',style:'fill:'+(on?'var(--ink)':'var(--muted)')+';font:700 15px monospace;pointer-events:none'},on?'1':'0'));
+    svg.append(SV('text',{x:x+cw-6,y:y+12,'text-anchor':'end',style:'fill:var(--muted);font:600 9px monospace;pointer-events:none'},'m'+m));
+  }
+  (cfg.groups||[]).forEach((g,gi)=>g.ms.forEach(m=>{
+    const p=pos[m], k=3+gi*3, x=ox+p[1]*cw, y=oy+p[0]*ch;
+    svg.append(SV('rect',{x:x+k,y:y+k,width:cw-2*k,height:ch-2*k,rx:6,style:'fill:none;stroke:'+g.color+';stroke-width:3;stroke-dasharray:6 3'}));
+  }));
+  canvas.append(svg);
+  const legend=Shell.el('div',{style:'margin-top:8px;font:600 14px monospace;color:var(--ink);line-height:1.8'});
+  (cfg.groups||[]).forEach(g=>legend.append(Shell.el('span',{style:'color:'+g.color+';margin-right:14px'},'■ '+g.name)));
+  legend.append(Shell.el('div',{style:'margin-top:4px'},cfg.result||''));
+  canvas.append(legend);
+};
+
 Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title:'布林代數與邏輯電路',
   lead:'從 {0,1} 上的布林代數出發，用邏輯閘搭出電路，再由真值表、卡諾圖化簡，最後組成加法器。',
-  chips:[{t:'8 個概念'},{t:'進階',c:'c2'},{t:'需先修 Ch1 命題邏輯',c:'c3'}],
-  stats:[{k:'概念數',v:'8'},{k:'章節',v:'8'}],
+  chips:[{t:'16 個概念'},{t:'進階',c:'c2'},{t:'需先修 Ch1 命題邏輯',c:'c3'}],
+  stats:[{k:'概念數',v:'16'},{k:'章節',v:'3'}],
   indexHref:'index.html', prevHref:'07-ch7-digraphs-shortest-path.html', prevTitle:'Chapter 7 有向圖與最短路徑',
   nextHref:'09-ch9-infinite-sets.html', nextTitle:'Chapter 9 無窮集合與基數'},[
+{id:'boolean-definition', title:'布林代數的定義',
+ desc:[
+  '布林代數是一個集合 B 配上兩個二元運算 +（或）與 ·（且）、一個一元運算 ′（補數），並且 B 中有兩個相異元素 0 與 1，對所有 x、y、z ∈ B 滿足五組性質：交換律、結合律、分配律、恆等律與補數律。',
+  '一般代數的變數是數，主要運算是加法與乘法；布林代數的變數只取真（1）與假（0），主要運算是合取、析取與否定。在這裡 1 + 1 = 1，因為「真或真」仍是真。',
+  '1937 年 Shannon 在 MIT 的碩士論文證明：用電路實作布林代數的運算，可以構造任何邏輯數值關係，這是數位電路設計理論的起點。來源投影片的定義與 Shannon 介紹為文字與圖片，下方的真值表檢查為教科書內容的說明。'
+ ],
+ glossary:[
+  {term:'二元運算', def:'需要兩個輸入的運算，例如 + 與 ·。'},
+  {term:'一元運算 ′', def:'只需要一個輸入的運算，即補數（否定）。'},
+  {term:'恆等元素', def:'0 是 + 的恆等元素（x + 0 = x），1 是 · 的恆等元素（x · 1 = x）。'},
+  {term:'補數 x′', def:'滿足 x + x′ = 1 且 x · x′ = 0 的元素。'}
+ ],
+ cases:[{title:'日常情境：並聯與串聯的開關', text:[
+   '兩個開關串聯時，只有兩個都閉合電路才通，對應 ·（且）；並聯時只要一個閉合就通，對應 +（或）。Shannon 的洞見就是用這種對應，把布林式直接變成電路。',
+   '所以布林代數的每一條定律，都對應到一種開關電路的等價關係，工程師可以用代數來化簡電路。'
+ ]}],
+ build(stage,ctx){
+   ctx.stepper([
+     {caption:'定義：五組性質（每一組都對所有 x、y、z 成立）。', run(canvas){
+       canvas.append(PF.tbl(['性質','公式'],[
+         ['交換律','x + y = y + x ； x · y = y · x'],
+         ['結合律','(x + y) + z = x + (y + z) ； (x · y) · z = x · (y · z)'],
+         ['分配律','x · (y + z) = (x · y) + (x · z) ； x + (y · z) = (x + y) · (x + z)'],
+         ['恆等律','x + 0 = x ； x · 1 = x'],
+         ['補數律','x + x′ = 1 ； x · x′ = 0']]));
+     }},
+     {caption:'以 {0,1} 檢查補數律：x + x′ 每列都是 T，x · x′ 每列都是 F。', run(canvas){
+       ctx.truthTable(canvas,{vars:['x'],cols:[{name:'x′',fn:v=>!v[0]},{name:'x + x′',fn:v=>v[0]||!v[0]},{name:'x · x′',fn:v=>v[0]&&!v[0]}]});
+     }},
+     {caption:'1 + 1 = 1：x + x 與 x · x 在 {0,1} 上都等於 x（真或真仍為真）。', run(canvas){
+       ctx.truthTable(canvas,{vars:['x'],cols:[{name:'x + x',fn:v=>v[0]||v[0]},{name:'x · x',fn:v=>v[0]&&v[0]},{name:'x + x = x',fn:v=>((v[0]||v[0])===v[0])}]});
+     }}
+   ]);
+ }
+},
+
 {id:'boolean-identities', title:'布林代數的基本定律',
  desc:[
   '布林代數（Boolean algebra）是變數只取真值的代數：真記為 1、假記為 0，定義域與對應域都是 {0,1}。它的主要運算不是一般的加減乘除，而是合取 ∧（且）、析取 ∨（或）與否定 ¬（非）。',
   '要特別注意 1 + 1 = 1：在布林代數裡，「真或真」仍然是真。因此一般代數的直覺不能直接套用，例如 x ∨ x = x（冪等律），而不是 2x。',
-  '布林代數滿足一組定律（交換、結合、分配、恆等、補數、冪等、支配、吸收、De Morgan、雙重否定）。有了這些定律，就能像代數一樣化簡邏輯式，不必每次都列真值表。下方動畫以真值表逐條驗證幾個常用定律，每一列的左式與右式都相等，代表兩式等價。來源投影片的定義與例題為圖片，此處的定律表與驗證例為教科書內容。'
+  '布林代數滿足一組定律（交換、結合、分配、恆等、補數、冪等、支配、吸收、De Morgan、雙重否定）。有了這些定律，就能像代數一樣化簡邏輯式，不必每次都列真值表。下方動畫以真值表逐條驗證幾個常用定律，每一列的左式與右式都相等，代表兩式等價。來源投影片的定義與例題證明見後面的概念；此處的定律表與真值表驗證為教科書內容。'
  ],
  glossary:[
   {term:'布林代數',def:'變數只取 0 或 1（真或假）、運算為 ∧、∨、¬ 的代數系統。'},
@@ -110,6 +187,202 @@ Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title
      ctx.truthTable(canvas,{vars:k.vars,cols:[
        {name:'左式',fn:k.L},{name:'右式',fn:k.R},{name:'相等',fn:v=>!!k.L(v)===!!k.R(v)}]});
    }})));
+ }
+},
+
+{id:'proof-basic-examples', title:'用定義證明：例 8-1-1、8-1-2',
+ desc:[
+  '「用定義證明」的意思是：每一步只使用五組性質，以及由它們直接推出的恆等式（例如引理 x + 1 = 1），並在每一步註明依據。這與代數課本的化簡相同，只是運算換成布林的。',
+  '例 8-1-1 證明冪等律 x + x = x：把 x + x 改寫成 x + (x · x′) = x + 0 = x。例 8-1-2 證明 x·y + y·x′ = x·y + y：兩邊都化簡為 y。',
+  '下方每一步的左欄是推導、右欄是依據；最後用真值表檢查兩式在 {0,1} 上相等。來源投影片的例題為圖片與題目，證明過程為教科書內容。'
+ ],
+ glossary:[
+  {term:'冪等律', def:'x + x = x 與 x · x = x。'},
+  {term:'證明的依據', def:'每一步所用的定義或定律，例如分配律、補數律。'},
+  {term:'對偶原理', def:'把 + 與 ·、0 與 1 互換，定律仍成立；因此 x · 0 = 0 可由 x + 1 = 1 的證明對偶得到。'}
+ ],
+ cases:[{title:'日常情境：會員與促銷的條件化簡', text:[
+   '促銷條件寫作「會員 或 （會員 且 買滿 1000）」。吸收律 x + x·y = x 告訴我們，這就等於「會員」，條件不必寫得那麼長。',
+   '例 8-1-2 的 x·y + y·x′ 也是同類的化簡：兩種情況合起來，只剩 y 本身。'
+ ]}],
+ build(stage,ctx){
+   ctx.stepper([
+     {caption:'例 8-1-1：證明 x + x = x。每一步註明依據。', run(canvas){
+       PF.proof(canvas,'證明 x + x = x',[
+         ['x + x（左式）',''],
+         ['= (x + x) · 1','恆等律：a · 1 = a'],
+         ['= (x + x) · (x + x′)','補數律：1 = x + x′'],
+         ['= x + (x · x′)','分配律（逆用）：(a + b)·(a + c) = a + (b · c)，取 a = b = x、c = x′'],
+         ['= x + 0','補數律：x · x′ = 0'],
+         ['= x','恆等律：a + 0 = a'],
+         ['故 x + x = x（得證）','']]);
+     }},
+     {caption:'例 8-1-1 的真值表檢查：x + x 與 x 在兩個值上都相同。', run(canvas){
+       ctx.truthTable(canvas,{vars:['x'],cols:[{name:'x + x',fn:v=>v[0]||v[0]},{name:'x',fn:v=>v[0]},{name:'相等',fn:v=>((v[0]||v[0])===v[0])}]});
+     }},
+     {caption:'例 8-1-2 左式：x · y + y · x′ = y。', run(canvas){
+       PF.proof(canvas,'左式化簡',[
+         ['x · y + y · x′（左式）',''],
+         ['= y · x + y · x′','交換律'],
+         ['= y · (x + x′)','分配律（逆用）：a·b + a·c = a·(b + c)'],
+         ['= y · 1','補數律：x + x′ = 1'],
+         ['= y','恆等律：a · 1 = a']]);
+     }},
+     {caption:'引理 x + 1 = 1（右式會用到）。', run(canvas){
+       PF.proof(canvas,'引理：x + 1 = 1',[
+         ['x + 1',''],
+         ['= (x + 1) · 1','恆等律的對偶：a = a · 1'],
+         ['= (x + 1) · (x + x′)','補數律：1 = x + x′'],
+         ['= x + (1 · x′)','分配律（逆用）：(a + b)·(a + c) = a + (b · c)，取 a = x、b = 1、c = x′'],
+         ['= x + x′','恆等律：1 · x′ = x′'],
+         ['= 1','補數律']]);
+     }},
+     {caption:'例 8-1-2 右式：x · y + y = y，故兩式都等於 y（得證）。', run(canvas){
+       PF.proof(canvas,'右式化簡',[
+         ['x · y + y（右式）',''],
+         ['= y · x + y · 1','交換律、恆等律'],
+         ['= y · (x + 1)','分配律（逆用）'],
+         ['= y · 1','引理：x + 1 = 1'],
+         ['= y','恆等律']]);
+     }},
+     {caption:'真值表檢查例 8-1-2：左式與右式在 4 個組合上都相同。', run(canvas){
+       ctx.truthTable(canvas,{vars:['x','y'],cols:[
+         {name:'x·y + y·x′',fn:v=>(v[0]&&v[1])||(v[1]&&!v[0])},
+         {name:'x·y + y',fn:v=>(v[0]&&v[1])||v[1]},
+         {name:'相等',fn:v=>(((v[0]&&v[1])||(v[1]&&!v[0]))===((v[0]&&v[1])||v[1]))}]});
+     }}
+   ]);
+ }
+},
+
+{id:'complement-uniqueness', title:'補數的唯一性與雙重否定',
+ desc:[
+  '補數 x′ 的定義是「滿足 x + x′ = 1 且 x · x′ = 0」的元素。定理：這樣的元素只有一個。證明方法是：假設另一個 x₁ 也滿足這兩式，再用定律推出 x₁ = x′。',
+  '有了唯一性，就能證明雙重否定 (x′)′ = x：x 同時滿足 x′ 的兩個補數式，所以 x 就是 x′ 的補數。',
+  '來源投影片 11–13（Proof I）的證明逐步列出，此處每步標註依據；真值表檢查為教科書內容的說明。'
+ ],
+ glossary:[
+  {term:'唯一性', def:'補數只有一個：若 x + x₁ = 1 且 x · x₁ = 0，則 x₁ = x′。'},
+  {term:'雙重否定', def:'(x′)′ = x，否定兩次回到原值。'},
+  {term:'假設代入', def:'證明唯一性時，先假設另一個元素 x₁ 也滿足條件，再導出矛盾或相等。'}
+ ],
+ cases:[{title:'日常情境：兩個反相器串接', text:[
+   '電路上兩個 NOT 閘串接，訊號反兩次，回到原來的值，等同一條導線。',
+   '雙重否定律 (x′)′ = x 讓化簡時可以直接去掉成對的否定。'
+ ]}],
+ build(stage,ctx){
+   ctx.stepper([
+     {caption:'唯一性：假設 x₁ 也滿足 x + x₁ = 1 且 x · x₁ = 0，推出 x₁ = x′。', run(canvas){
+       PF.proof(canvas,'補數的唯一性（Proof I）',[
+         ['假設 x + x₁ = 1 且 x · x₁ = 0','（假設）'],
+         ['x₁ = x₁ · 1','恆等律'],
+         ['= x₁ · (x + x′)','補數律：1 = x + x′'],
+         ['= (x₁ · x) + (x₁ · x′)','分配律'],
+         ['= 0 + (x₁ · x′)','x₁ · x = x · x₁ = 0（假設）'],
+         ['= (x′ · x) + (x₁ · x′)','x′ · x = 0（交換律 + 補數律）'],
+         ['= x′ · (x + x₁)','分配律（逆用）：x′·x + x′·x₁ = x′·(x + x₁)'],
+         ['= x′ · 1','x + x₁ = 1（假設）'],
+         ['= x′','恆等律'],
+         ['故 x₁ = x′，補數唯一','']]);
+     }},
+     {caption:'雙重否定：(x′)′ = x。x 同時滿足 x′ 的兩個補數式，由唯一性得證。', run(canvas){
+       PF.proof(canvas,'雙重否定（Proof I）',[
+         ['要證 (x′)′ = x','（待證）'],
+         ['x′ + x = 1','交換律 + 補數律（x + x′ = 1）'],
+         ['x′ · x = 0','交換律 + 補數律（x · x′ = 0）'],
+         ['故 x 是 x′ 的補數','由補數的定義'],
+         ['由唯一性：(x′)′ = x','唯一性定理']]);
+     }},
+     {caption:'真值表檢查：(x′)′ 與 x 在 x = 0、1 時相同。', run(canvas){
+       ctx.truthTable(canvas,{vars:['x'],cols:[{name:'x′',fn:v=>!v[0]},{name:'(x′)′',fn:v=>!(!v[0])},{name:'相等',fn:v=>(!(!v[0]))===v[0]}]});
+     }}
+   ]);
+ }
+},
+
+{id:'de-morgan-proofs', title:'德摩根定律的證明：例 8-1-3 至 8-1-7',
+ desc:[
+  '德摩根定律：(x + y)′ = x′ · y′，以及 (x · y)′ = x′ + y′。證明用唯一性：要證 (x + y)′ = x′ · y′，只要證 (x + y) + x′·y′ = 1 且 (x + y)·x′·y′ = 0。',
+  '先證兩個引理：x + 1 = 1，以及 x · 0 = 0（第二式由第一式的對偶得到）。例 8-1-3 與 8-1-4 完成 (x + y)′ 的情形，例 8-1-5 與 8-1-6 完成 (x · y)′ 的情形。',
+  '例 8-1-7 證明 x + (x′·y + x·y)′ = x + y′，是化簡與德摩根式的綜合應用；例 8-2-3 會把它畫成電路。投影片的證明只給題目，下方的步驟為教科書內容的展開。'
+ ],
+ glossary:[
+  {term:'德摩根定律', def:'否定會把 · 與 + 互換：(x + y)′ = x′·y′，(x · y)′ = x′ + y′。'},
+  {term:'引理', def:'證明中途使用、本身已證的小結果，例如 x + 1 = 1。'},
+  {term:'對偶', def:'互換 + 與 ·、0 與 1 後，同一證明仍然有效。'}
+ ],
+ cases:[{title:'日常情境：門禁條件的否定', text:[
+   '「不是（刷卡 或 按鈕）」等於「不是刷卡 且 不是按鈕」：兩個條件都不成立才不開門。這就是德摩根定律。',
+   '化簡時，德摩根定律讓我們可以把一個大的否定拆成多個小的否定，電路上對應到把 AND 閘與 OR 閘互換。'
+ ]}],
+ build(stage,ctx){
+   ctx.stepper([
+     {caption:'引理 A：x + 1 = 1 與引理 B：x · 0 = 0（對偶）。', run(canvas){
+       PF.proof(canvas,'引理 A：x + 1 = 1',[
+         ['x + 1',''],
+         ['= (x + 1) · 1','恆等律的對偶：a = a · 1'],
+         ['= (x + 1) · (x + x′)','補數律：1 = x + x′'],
+         ['= x + (1 · x′)','分配律（逆用）'],
+         ['= x + x′','恆等律：1 · x′ = x′'],
+         ['= 1','補數律']]);
+       PF.proof(canvas,'引理 B：x · 0 = 0（引理 A 的對偶）',[
+         ['x · 0',''],
+         ['= (x · 0) + 0','恆等律：a = a + 0'],
+         ['= (x · 0) + (x · x′)','補數律的對偶：0 = x · x′'],
+         ['= x · (0 + x′)','分配律（逆用）'],
+         ['= x · x′','恆等律的對偶：0 + x′ = x′'],
+         ['= 0','補數律']]);
+     }},
+     {caption:'例 8-1-3：證明 x + y + (x′·y′) = 1。', run(canvas){
+       PF.proof(canvas,'例 8-1-3',[
+         ['(x + y) + (x′ · y′)（左式）',''],
+         ['= [(x + y) + x′] · [(x + y) + y′]','分配律：a + (b·c) = (a + b)(a + c)，取 a = x + y'],
+         ['(x + y) + x′ = (x + x′) + y = 1 + y = 1','結合律、交換律、補數律、引理 A'],
+         ['(x + y) + y′ = (y + y′) + x = 1 + x = 1','同上（結合、交換、補數、引理 A）'],
+         ['= 1 · 1 = 1','恆等律'] ]);
+     }},
+     {caption:'例 8-1-4：證明 (x + y)·(x′·y′) = 0。由例 8-1-3 與 8-1-4，唯一性給出 (x + y)′ = x′·y′。', run(canvas){
+       PF.proof(canvas,'例 8-1-4',[
+         ['(x + y) · (x′ · y′)（左式）',''],
+         ['= (x · x′ · y′) + (y · x′ · y′)','分配律：(a + b)·c = a·c + b·c'],
+         ['x · x′ · y′ = (x · x′) · y′ = 0 · y′ = 0','結合律、補數律、引理 B'],
+         ['y · x′ · y′ = x′ · (y · y′) = x′ · 0 = 0','交換律、結合律、補數律、引理 B'],
+         ['= 0 + 0 = 0','恆等律'] ]);
+     }},
+     {caption:'例 8-1-5：證明 (x · y) + (x′ + y′) = 1。', run(canvas){
+       PF.proof(canvas,'例 8-1-5',[
+         ['(x · y) + (x′ + y′)（左式）',''],
+         ['= [(x · y) + x′] + y′','結合律'],
+         ['(x · y) + x′ = x′ + (x · y) = (x′ + x)·(x′ + y) = 1 · (x′ + y) = x′ + y','交換律、分配律 a + (b·c) = (a+b)(a+c)、補數律、恆等律'],
+         ['(x′ + y) + y′ = x′ + (y + y′) = x′ + 1 = 1','結合律、補數律、引理 A'] ]);
+     }},
+     {caption:'例 8-1-6：證明 (x · y)·(x′ + y′) = 0。由例 8-1-5 與 8-1-6，唯一性給出 (x · y)′ = x′ + y′。', run(canvas){
+       PF.proof(canvas,'例 8-1-6',[
+         ['(x · y) · (x′ + y′)（左式）',''],
+         ['= (x · y) · x′ + (x · y) · y′','分配律：a·(b + c) = a·b + a·c'],
+         ['(x · y) · x′ = (x · x′) · y = 0 · y = 0','交換律、結合律、補數律、引理 B'],
+         ['(x · y) · y′ = x · (y · y′) = x · 0 = 0','結合律、補數律、引理 B'],
+         ['= 0 + 0 = 0','恆等律'] ]);
+     }},
+     {caption:'例 8-1-7：證明 x + (x′·y + x·y)′ = x + y′。', run(canvas){
+       PF.proof(canvas,'例 8-1-7',[
+         ['x′ · y + x · y（括號內）',''],
+         ['= (x′ + x) · y','分配律（逆用）：a·c + b·c = (a + b)·c'],
+         ['= 1 · y = y','補數律、恆等律'],
+         ['故 (x′·y + x·y)′ = y′','代入上式，(y)′ = y′'],
+         ['x + (x′·y + x·y)′ = x + y′','代入上式，得證'] ]);
+     }},
+     {caption:'真值表總檢查：例 8-1-1 至 8-1-7 的兩邊在 4 個組合上都相同（「= 1」與「= 0」欄為 T 表示成立）。', run(canvas){
+       ctx.truthTable(canvas,{vars:['x','y'],cols:[
+         {name:'8-1-1 x+x=x',fn:v=>((v[0]||v[0])===v[0])},
+         {name:'8-1-2',fn:v=>(((v[0]&&v[1])||(v[1]&&!v[0]))===((v[0]&&v[1])||v[1]))},
+         {name:'8-1-3 = 1',fn:v=>((v[0]||v[1]||(!v[0]&&!v[1]))===true)},
+         {name:'8-1-4 = 0',fn:v=>(!((v[0]||v[1])&&(!v[0]&&!v[1]))===true)},
+         {name:'8-1-5 = 1',fn:v=>(((v[0]&&v[1])||(!v[0]||!v[1]))===true)},
+         {name:'8-1-6 = 0',fn:v=>(!((v[0]&&v[1])&&(!v[0]||!v[1]))===true)},
+         {name:'8-1-7',fn:v=>((v[0]||!((!v[0]&&v[1])||(v[0]&&v[1])))===(v[0]||!v[1]))}]});
+     }}
+   ]);
  }
 },
 
@@ -174,7 +447,7 @@ Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title
  desc:[
   '邏輯網路（logic network）是把多個邏輯閘用導線接起來的電路。每一個布林表示式都對應一個邏輯網路：變數是輸入端，運算符號是閘，最後的運算結果從輸出端輸出。反過來，任何邏輯網路也能讀出它的布林表示式。',
   '例如 f(x, y, z) = (x ∧ ¬y) ∨ z：先把 y 經過 NOT 閘得到 ¬y，再與 x 經過 AND 閘得到 x ∧ ¬y，最後與 z 經過 OR 閘得到輸出。畫電路時要依照運算的先後順序，由輸入往輸出一層一層加上閘。',
-  '下方動畫分三步建出這個網路，每一步都會更新真值表的中間欄位；點擊輸入端可以切換 x、y、z 的值，觀察電流（1）如何沿導線流到輸出。來源投影片的例題 8-2-1 至 8-2-4 為圖片，此處的網路與表示式為教科書內容。'
+  '下方動畫分三步建出這個網路，每一步都會更新真值表的中間欄位；點擊輸入端可以切換 x、y、z 的值，觀察電流（1）如何沿導線流到輸出。來源投影片的例題 8-2-1 至 8-2-4 的逐步網路見下一個概念；此處的網路與表示式為教科書內容。'
  ],
  glossary:[
   {term:'邏輯網路',def:'由邏輯閘與導線組成的電路，每個閘代表一個布林運算。'},
@@ -231,6 +504,61 @@ Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title
  }
 },
 
+{id:'network-examples', title:'例 8-2-1 至 8-2-4：由布林式畫邏輯網路',
+ desc:[
+  '畫邏輯網路的方法是：依照運算的先後順序，從輸入端一層一層加上閘。每一步的閘都對應表示式的一個運算，最後一個閘的輸出就是整個式子。',
+  '例 8-2-1 畫 x1 · x2′ + x3；例 8-2-2 畫 (x1 · x2 + x3)′ + x3；例 8-2-3 畫 x + (x′ · y + x · y)′ 並驗證它等於 x + y′（見德摩根概念）；例 8-2-4 要求化簡一個四閘電路。',
+  '每個例子都用真值表檢查網路與表示式一致。來源投影片的網路圖為圖片，此處的閘列表與中間欄位為教科書內容的展開。'
+ ],
+ glossary:[
+  {term:'閘列表', def:'依序列出每個閘的類型、輸入與輸出，是畫網路的步驟清單。'},
+  {term:'中間欄位', def:'真值表中，子運算的結果（例如 x1 · x2′）所在的欄位。'},
+  {term:'化簡電路', def:'用定律把表示式變短，使電路使用的閘更少，同時輸出不變。'}
+ ],
+ cases:[{title:'日常情境：捷運閘門的開啟條件', text:[
+   '規則「票卡有效 且 不是黑名單，或 站務開門」可寫成 (x ∧ ¬y) ∨ z。閘列表就是工程師的施工清單：先 NOT、再 AND、最後 OR。',
+   '例 8-2-4 的化簡則像是把重複的「x2」提出來，少用一個閘，閘門的行為不變。'
+ ]}],
+ build(stage,ctx){
+   ctx.stepper([
+     {caption:'例 8-2-1：畫 x1 · x2′ + x3。閘列表：NOT(x2) → AND(x1, x2′) → OR(·, x3) → 輸出。', run(canvas){
+       canvas.append(PF.tbl(['閘','輸入','輸出'],[
+         ['NOT','x2','x2′'],['AND','x1, x2′','x1 · x2′'],['OR','x1 · x2′, x3','f = x1 · x2′ + x3']]));
+       ctx.truthTable(canvas,{vars:['x1','x2','x3'],cols:[
+         {name:'x2′',fn:v=>!v[1]},{name:'x1·x2′',fn:v=>v[0]&&!v[1]},{name:'f',fn:v=>(v[0]&&!v[1])||v[2]}]});
+     }},
+     {caption:'例 8-2-2：畫 (x1 · x2 + x3)′ + x3。閘列表：AND(x1,x2) → OR(·, x3) → NOT → OR(·, x3)。', run(canvas){
+       canvas.append(PF.tbl(['閘','輸入','輸出'],[
+         ['AND','x1, x2','x1 · x2'],['OR','x1 · x2, x3','x1 · x2 + x3'],['NOT','(x1·x2 + x3)','(x1·x2 + x3)′'],['OR','(x1·x2 + x3)′, x3','f']]));
+       ctx.truthTable(canvas,{vars:['x1','x2','x3'],cols:[
+         {name:'x1·x2+x3',fn:v=>(v[0]&&v[1])||v[2]},
+         {name:'(…)′',fn:v=>!((v[0]&&v[1])||v[2])},
+         {name:'f',fn:v=>!((v[0]&&v[1])||v[2])||v[2]},
+         {name:'x1′+x2′+x3',fn:v=>!v[0]||!v[1]||v[2]}]});
+       canvas.append(Shell.el('div',{style:'margin-top:8px;font:600 13px monospace;color:var(--muted)'},'化簡（吸收律）：(x1·x2 + x3)′ + x3 = (x1·x2)′ + x3 = x1′ + x2′ + x3；最後一欄與 f 相同。'));
+     }},
+     {caption:'例 8-2-3：畫 x + (x′·y + x·y)′，並驗證它等於 x + y′（例 8-1-7）。閘列表：NOT(x) → AND(x′, y)；AND(x, y)；OR → NOT → OR(·, x)。', run(canvas){
+       canvas.append(PF.tbl(['閘','輸入','輸出'],[
+         ['NOT','x','x′'],['AND','x′, y','x′·y'],['AND','x, y','x·y'],['OR','x′·y, x·y','x′·y + x·y'],['NOT','(x′·y + x·y)','(…)′'],['OR','x, (…)′','f']]));
+       ctx.truthTable(canvas,{vars:['x','y'],cols:[
+         {name:"x′·y",fn:v=>!v[0]&&v[1]},
+         {name:'x·y',fn:v=>v[0]&&v[1]},
+         {name:'f',fn:v=>v[0]||!((!v[0]&&v[1])||(v[0]&&v[1]))},
+         {name:'x + y′',fn:v=>v[0]||!v[1]}]});
+     }},
+     {caption:'例 8-2-4：化簡 x1′·x2 + x2·x3。原電路 4 個閘；分配律 x2·(x1′ + x3) 只需 3 個閘（NOT、OR、AND）。', run(canvas){
+       canvas.append(PF.tbl(['電路','閘數','表示式'],[
+         ['原電路','4（NOT、AND、AND、OR）','x1′·x2 + x2·x3'],
+         ['化簡後','3（NOT、OR、AND）','x2·(x1′ + x3)']]));
+       ctx.truthTable(canvas,{vars:['x1','x2','x3'],cols:[
+         {name:'原 f',fn:v=>(!v[0]&&v[1])||(v[1]&&v[2])},
+         {name:'x2·(x1′+x3)',fn:v=>v[1]&&(!v[0]||v[2])},
+         {name:'相等',fn:v=>(((!v[0]&&v[1])||(v[1]&&v[2]))===(v[1]&&(!v[0]||v[2])))}]});
+     }}
+   ]);
+ }
+},
+
 {id:'dnf-cnf', title:'由真值表寫出布林式：DNF 與 CNF',
  desc:[
   '從布林式算真值表很容易，反過來由真值表寫出布林式就困難得多。目前最常用的兩種方法是：析取正規式 DNF（Disjunctive Normal Form，又稱積之和 Sum of Products）與合取正規式 CNF（Conjunctive Normal Form，又稱和之積 Product of Sums）。',
@@ -282,11 +610,103 @@ Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title
  }
 },
 
+{id:'dnf-example-8-2-5', title:'例 8-2-5：由真值表寫 DNF、CNF 並化簡電路',
+ desc:[
+  '例 8-2-5 給定三變數真值表，要求寫出布林式並畫出電路。先寫 DNF：取輸出為 1 的列，每列一個積項；再寫 CNF：取輸出為 0 的列，每列一個和項。兩式等價，但化簡後的 DNF 通常更適合畫電路。',
+  '本例的 1 只出現在 (x1, x2, x3) = (0, 0, 1) 與 (0, 1, 1)，兩者都有 x1′ 與 x3，所以 DNF 可化簡為 x1′ · x3。',
+  '來源投影片 40 的真值表與題目為圖片，此處的 DNF、CNF 與化簡步驟為教科書內容的展開。'
+ ],
+ glossary:[
+  {term:'積項（極小項）', def:'所有變數以 ∧ 連起來的項，例如 x1′ ∧ x2 ∧ x3。'},
+  {term:'和項（極大項）', def:'所有變數以 ∨ 連起來的項，例如 x1 ∨ ¬x2 ∨ x3。'},
+  {term:'化簡 DNF', def:'用 x + x′ = 1 等定律合併積項，使閘數減少。'}
+ ],
+ cases:[{title:'日常情境：只看第一個條件的規則', text:[
+   '規則「若是新生（x1 = 0）且 有面試通過（x3 = 1）就錄取」與 x2 無關。真值表中 x2 的兩列都得 1，化簡後 x2 消失。',
+   '這就是 x1′·x2·x3 ∨ x1′·x2′·x3 = x1′·x3 的意義：把只差一個變數的兩個積項合併。'
+ ]}],
+ build(stage,ctx){
+   const f=v=>!v[0]&&v[2];
+   const zeroRows=[[1,1,1],[1,1,0],[1,0,1],[1,0,0],[0,1,0],[0,0,0]].map(r=>r.map(Boolean));
+   const clause=r=>'('+r.map((b,i)=>(b?'¬':'')+'x'+(i+1)).join(' ∨ ')+')';
+   ctx.stepper([
+     {caption:'例 8-2-5 的真值表：x1、x2、x3 與輸出（投影片 40）。', run(canvas){
+       ctx.truthTable(canvas,{vars:['x1','x2','x3'],cols:[{name:'Output',fn:f}]});
+     }},
+     {caption:'DNF：輸出為 1 的列是 (0,0,1) 與 (0,1,1)，各寫成一個積項，再以 ∨ 連起。', run(canvas){
+       ctx.truthTable(canvas,{vars:['x1','x2','x3'],cols:[
+         {name:'x1′x2′x3',fn:v=>!v[0]&&!v[1]&&v[2]},
+         {name:'x1′x2x3',fn:v=>!v[0]&&v[1]&&v[2]},
+         {name:'DNF',fn:v=>(!v[0]&&!v[1]&&v[2])||(!v[0]&&v[1]&&v[2])},
+         {name:'= Output',fn:v=>((!v[0]&&!v[1]&&v[2])||(!v[0]&&v[1]&&v[2]))===f(v)}]});
+       canvas.append(Shell.el('div',{style:'margin-top:8px;font:600 14px monospace;color:var(--ink)'},'DNF：(¬x1 ∧ ¬x2 ∧ x3) ∨ (¬x1 ∧ x2 ∧ x3)'));
+     }},
+     {caption:'CNF：輸出為 0 的六列各寫成一個和項（值為 1 寫 ¬，值為 0 寫原變數），再以 ∧ 連起。', run(canvas){
+       canvas.append(PF.tbl(['列 (x1 x2 x3)','和項'],zeroRows.map(r=>[r.map(b=>b?1:0).join(' '),clause(r)])));
+       canvas.append(Shell.el('div',{style:'margin-top:8px;font:600 13px monospace;word-break:break-all;color:var(--ink)'},'CNF：'+zeroRows.map(clause).join(' ∧ ')));
+       ctx.truthTable(canvas,{vars:['x1','x2','x3'],cols:[
+         {name:'CNF',fn:v=>zeroRows.every(r=>v[0]!==r[0]||v[1]!==r[1]||v[2]!==r[2])},
+         {name:'= Output',fn:v=>zeroRows.every(r=>v[0]!==r[0]||v[1]!==r[1]||v[2]!==r[2])===f(v)}]});
+     }},
+     {caption:'化簡：x1′x2′x3 ∨ x1′x2x3 = x1′x3(x2 ∨ x2′) = x1′x3。電路只需 NOT(x1) 接 AND(x1′, x3)。', run(canvas){
+       canvas.append(PF.tbl(['步驟','式子'],[
+         ['分配律（逆用）','x1′·x3·x2′ ∨ x1′·x3·x2 = x1′·x3·(x2′ ∨ x2)'],
+         ['補數律','x2′ ∨ x2 = 1'],
+         ['恆等律','x1′·x3 · 1 = x1′·x3']]));
+       ctx.truthTable(canvas,{vars:['x1','x2','x3'],cols:[
+         {name:"x1′·x3",fn:v=>!v[0]&&v[2]},
+         {name:'與原 DNF 相同',fn:v=>((!v[0]&&!v[1]&&v[2])||(!v[0]&&v[1]&&v[2]))===(!v[0]&&v[2])}]});
+     }}
+   ]);
+ }
+},
+
+{id:'binary-addition', title:'二進位加法：10101 + 11111',
+ desc:[
+  '電腦用二進位計算，最基本的加法規則只有四條：0+0=00、0+1=01、1+0=01、1+1=10（寫作「進位 s 和」，進位在左、和在右）。',
+  '下方以 10101（十進位 21）加 11111（十進位 31）為例，從最低位開始逐位相加：每一位的和寫下，進位傳到下一位；最後得到 110100（十進位 52）。後面的半加器與全加器，就是要用電路自動完成這些逐位動作。',
+  '來源投影片 41–42 的數字與結果為文字內容；十進位與二進位對照表及逐位展開為教科書內容的說明。'
+ ],
+ glossary:[
+  {term:'二進位', def:'只用 0 與 1 表示數字，第 k 位的權重是 2 的 k 次方。'},
+  {term:'進位（carry）', def:'一位相加超過 1 時，要傳到高一位的部分。'},
+  {term:'和位元 s', def:'一位相加後留在本位的那一位。'}
+ ],
+ cases:[{title:'日常情境：十進位的進位', text:[
+   '十進位加法中，個位超過 9 就向十位進一。二進位只有 0 與 1，所以每一位超過 1 就要進位，規則相同，只是基數變成 2。',
+   '10101 = 16 + 4 + 1 = 21；11111 = 31；相加得 52，寫成二進位就是 110100。'
+ ]}],
+ build(stage,ctx){
+   const a=[1,0,1,0,1], b=[1,1,1,1,1];   // 由右（最低位）到左
+   const rows=[]; let cin=0;
+   for(let k=0;k<5;k++){
+     const sum=a[k]+b[k]+cin, s=sum%2, c=sum>>1;
+     rows.push({k,a:a[k],b:b[k],cin,sum,s,c});
+     cin=c;
+   }
+   const head=['位（由右）','a','b','進位輸入','總和','寫下 s','進位輸出'];
+   ctx.stepper([
+     {caption:'十進位與二進位對照：二進位每一位的權重是 2 的冪次。', run(canvas){
+       canvas.append(PF.tbl(['十進位','二進位'],[['0','00'],['1','01'],['2','10'],['3','11']]));
+       canvas.append(Shell.el('div',{style:'margin-top:8px;font:600 13px monospace;color:var(--muted)'},'10101 = 21，11111 = 31'));
+     }}
+   ].concat(rows.map(r=>({caption:`第 ${r.k} 位：a${r.k}=${r.a}、b${r.k}=${r.b}、進位輸入=${r.cin}，${r.a}+${r.b}+${r.cin} = ${r.sum}（二進位 ${r.c}${r.s}），寫下 s${r.k}=${r.s}，進位 ${r.c}。`,
+     run(canvas){
+       canvas.append(PF.tbl(head,rows.slice(0,r.k+1).map(q=>[String(q.k),String(q.a),String(q.b),String(q.cin),String(q.sum),String(q.s),String(q.c)]),[r.k])); 
+     }}))).concat([
+     {caption:'結果：最後進位 1 成為最高位，c5 s4 s3 s2 s1 s0 = 1 10100 = 110100（十進位 52）。驗證：21 + 31 = 52。', run(canvas){
+       canvas.append(PF.tbl(head,rows.map(q=>[String(q.k),String(q.a),String(q.b),String(q.cin),String(q.sum),String(q.s),String(q.c)])));
+       canvas.append(Shell.el('div',{style:'margin-top:8px;font:700 16px monospace;color:var(--ink)'},'10101 + 11111 = 110100（52）'));
+     }}
+   ]));
+ }
+},
+
 {id:'half-adder', title:'半加器（Half-Adder）',
  desc:[
   '電腦用二進位計算，所以加法要靠邏輯電路完成。最基本的單位是半加器（half-adder）：它接收兩個位元 x1、x2，輸出兩個位元：和位元 s（sum）與進位位元 c（carry）。依二進位規則，0+0=00、0+1=01、1+0=01、1+1=10。',
   '把輸出拆開來看：進位 c 只有在兩個輸入都是 1 時才是 1，所以 c = x1 ∧ x2，用一個 AND 閘即可。和 s 在兩個輸入恰有一個為 1 時為 1，這就是互斥或（XOR，⊕），s = x1 ⊕ x2，同樣可以用一個 XOR 閘完成。',
-  '下方動畫先接上 AND 閘得到 c，再加上 XOR 閘得到 s；點擊 x1、x2 可切換輸入，導線變粗的地方代表電流（1）經過。例如 10101 + 11111 = 110100 的每一位，都是靠半加器與全加器逐位完成的，之後的概念會接續說明。來源投影片的半加器圖為圖片，此處的電路與真值表為教科書內容。'
+  '下方動畫先接上 AND 閘得到 c，再加上 XOR 閘得到 s；點擊 x1、x2 可切換輸入，導線變粗的地方代表電流（1）經過。例如 10101 + 11111 = 110100 的每一位，都是靠半加器與全加器逐位完成的，下一個概念會逐位算出這個加法。來源投影片的半加器圖為圖片，此處的電路與真值表為教科書內容。'
  ],
  glossary:[
   {term:'半加器',def:'把兩個一位元二進位數相加，輸出和位元與進位位元的電路。'},
@@ -342,7 +762,8 @@ Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title
  desc:[
   '半加器只能加兩個位元，無法處理來自低位的進位。全加器（full-adder）多接收一個進位輸入 c(i-1)，因此可以處理三個位元 x1、x2、c(i-1) 的相加，輸出和 s(i) 與進位 c(i)。三個 1 相加是 11（二進位），也就是 s = 1、c = 1。',
   '全加器的和為 s = x1 ⊕ x2 ⊕ c(i-1)，進位為 c(i) = (x1 ∧ x2) ∨ (c(i-1) ∧ (x1 ⊕ x2))。這說明全加器可以拆成兩個半加器加上一個 OR 閘：第一個半加器先算 x1 + x2，第二個半加器再把結果與 c(i-1) 相加，最後兩個進位用 OR 合併。',
-  '下方動畫依序加上三個部件，並同時點擊 x1、x2、c(i-1) 查看輸出。真值表為來源投影片的三位元加法表；電路拆法與分步說明為教科書內容，來源投影片的電路圖為圖片。'
+  '下方動畫依序加上三個部件，並同時點擊 x1、x2、c(i-1) 查看輸出。真值表為來源投影片的三位元加法表；電路拆法與分步說明為教科書內容，來源投影片的電路圖為圖片。',
+  '投影片註記：三輸入 XOR 的 Multiple-Input Behavior 要由「一個輸入為 1」改為「奇數個輸入為 1」，s(i) = x1 ⊕ x2 ⊕ c(i-1) 才會正確。下方的兩個 XOR 閘即是這種奇偶檢查的拆法。'
  ],
  glossary:[
   {term:'全加器',def:'接收兩個加數位元與一個進位輸入，輸出和位元與進位輸出的電路。'},
@@ -370,13 +791,14 @@ Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title
      CI.addEventListener('click',()=>{st.ci^=1;draw(canvas,level);});
      // half adder 1
      const xo1=LG.gate('xor',110,30), an1=LG.gate('and',110,95);
+     let xo2=null, an2=null;   // 第二個半加器與 AND 閘只在 level>=2 建立，level 3 也要用
      svg.append(LG.wire([[44,50],[80,50],[80,xo1.ins[0][1]],xo1.ins[0]],x1));
      svg.append(LG.wire([[44,50],[70,50],[70,an1.ins[0][1]],an1.ins[0]],x1));
      svg.append(LG.wire([[44,120],[60,120],[60,xo1.ins[1][1]],xo1.ins[1]],x2));
      svg.append(LG.wire([[44,120],[100,120],[100,an1.ins[1][1]],an1.ins[1]],x2));
      svg.append(xo1.g,an1.g);
      if(level>=2){
-       const xo2=LG.gate('xor',250,40), an2=LG.gate('and',250,110);
+       xo2=LG.gate('xor',250,40); an2=LG.gate('and',250,110);
        svg.append(LG.wire([xo1.out,[220,xo1.out[1]],[220,xo2.ins[0][1]],xo2.ins[0]],t));
        svg.append(LG.wire([xo1.out,[205,xo1.out[1]],[205,an2.ins[0][1]],an2.ins[0]],t));
        svg.append(LG.wire([[44,210],[230,210],[230,xo2.ins[1][1]],xo2.ins[1]],ci));
@@ -541,6 +963,65 @@ Shell.mount({chapter:'Chapter 8 · 布林代數與邏輯電路', num:'08', title
      {caption:'第 3 步：圈住 m2 與 m6，它們只差 A，所以合併成 BC′（B=1、C=0）。', run(canvas){drawMap(canvas,2);}},
      {caption:'結果：三個 1 的圈已全部覆蓋，最簡式為 f = A′B′ ∨ BC′（兩個積項，取代原本四個積項的 DNF）。', run(canvas){drawMap(canvas,2);
        canvas.append(ctx.el('div',{style:'margin-top:8px;font:700 16px monospace'},'f = A′B′ ∨ BC′'));}}
+   ]);
+ }
+},
+
+{id:'karnaugh-examples', title:'卡諾圖練習：例 8-3-1、8-3-3 至 8-3-5',
+ desc:[
+  '本概念依序練習投影片的卡諾圖題目。每張圖先依真值表填入格子，再圈出值為 1 的群組（格數為 1、2、4、8……），最後把每個群組寫成一個積項。',
+  '4 變數卡諾圖有 4 × 4 = 16 格，行與列都用格雷碼順序（00、01、11、10），因此相鄰格子只差一個變數；圖的左右、上下邊界也相鄰，可以跨邊界圈。',
+  '例 8-3-3 只畫一個方向（列 A、欄 BC）；例 8-3-2 投影片要求兩個方向都畫，結果相同。例 8-3-4 與 8-3-5 的 K-map 為投影片圖片，格子值已逐格轉寫，圈法與化簡為教科書內容。'
+ ],
+ glossary:[
+  {term:'格雷碼', def:'相鄰兩個數只差一個位元的編碼順序，例如 00、01、11、10。'},
+  {term:'最小項 mᵢ', def:'編號 i 的二進位對應的積項，例如 m5 = A·B′·C（101）。'},
+  {term:'跨邊界圈', def:'卡諾圖的最左欄與最右欄相鄰，最上列與最下列相鄰，因此群組可以跨過表格邊界。'}
+ ],
+ cases:[{title:'日常情境：計分規則的化簡', text:[
+   '遊戲計分有四個按鈕 A、B、C、D，規則的真值表有 16 列。卡諾圖把相鄰的得分情況圈在一起，每一圈就是一條簡單規則。',
+   '化簡後的積項越少、變數越少，晶片上的閘數就越少，耗電與發熱也越低。'
+ ]}],
+ build(stage,ctx){
+   const C=PF.C;
+   const ones4=new Set([0,4,5,8,9,10,11,13]);
+   const k1=Array.from({length:16},(_,m)=>ones4.has(m)?1:0);
+   const k2=Array.from({length:16},(_,m)=>[4,6,12,14].indexOf(m)>=0?1:0);
+   const k3=Array.from({length:16},(_,m)=>[0,1,2,3,8,10].indexOf(m)>=0?1:0);
+   const G4=[0,1,3,2];
+   const mOf4=(r,c)=>4*G4[c]+G4[r];
+   const g4=['00','01','11','10'];
+   const cfg4=(vals,groups,result)=>({rows:g4,cols:g4,rowName:'CD',colName:'AB',mOf:mOf4,vals,groups,result});
+   ctx.stepper([
+     {caption:'例 8-3-1：真值表 (A,B) → 輸出為 00→0、01→1、10→0、11→1。1 落在 B=1 的一欄，圈起來得到 f = B。', run(canvas){
+       PF.kmap(canvas,{rows:['A=0','A=1'],cols:['B=0','B=1'],rowName:'A',colName:'B',mOf:(r,c)=>2*r+c,vals:[0,1,0,1],
+         groups:[{ms:[1,3],color:C[0],name:'B'}],result:'f = B'});
+     }},
+     {caption:'例 8-3-3（只畫一個方向：列 A、欄 BC）：圈 m2m3 得 A′B，圈 m4m5 得 AB′，圈 m2m6 得 BC′。五個 1 至少需要三個兩格群組，因為四格的圈會包含 0。', run(canvas){
+       PF.kmap(canvas,{rows:['A=0','A=1'],cols:['00','01','11','10'],rowName:'A',colName:'BC',mOf:(r,c)=>4*r+[0,1,3,2][c],
+         vals:[0,0,1,1,1,1,1,0],
+         groups:[{ms:[2,3],color:C[0],name:'A′B'},{ms:[4,5],color:C[1],name:'AB′'},{ms:[2,6],color:C[2],name:'BC′'}],
+         result:'f = A′B ∨ AB′ ∨ BC′（也可用 AC′ 取代 BC′）'});
+     }},
+     {caption:'例 8-3-4(a)：兩變數 A、B。1 在 (A,B) = (0,1) 與 (1,0)，兩者不相鄰，無法合併。', run(canvas){
+       PF.kmap(canvas,{rows:['A=0','A=1'],cols:['B=0','B=1'],rowName:'A',colName:'B',mOf:(r,c)=>2*r+c,vals:[0,1,1,0],
+         groups:[],result:'f = A′B ∨ AB′（即 A ⊕ B，兩個積項）'});
+     }},
+     {caption:'例 8-3-4(b)：三變數。C=0 的整列都是 1，A=1 的兩欄也都是 1，各圈成一個四格群組。', run(canvas){
+       PF.kmap(canvas,{rows:['A=0','A=1'],cols:['00','01','11','10'],rowName:'A',colName:'BC',mOf:(r,c)=>4*r+[0,1,3,2][c],
+         vals:[1,0,1,0,1,1,1,1],
+         groups:[{ms:[0,2,4,6],color:C[0],name:'C′'},{ms:[4,5,6,7],color:C[1],name:'A'}],
+         result:'f = C′ ∨ A'});
+     }},
+     {caption:'例 8-3-5（一）：四變數卡諾圖 1。圈 AB′（m8–m11）、A′C′D′（m0、m4）、BC′D（m5、m13），共三個積項。', run(canvas){
+       PF.kmap(canvas,cfg4(k1,[{ms:[8,9,10,11],color:C[0],name:'AB′'},{ms:[0,4],color:C[1],name:'A′C′D′'},{ms:[5,13],color:C[2],name:'BC′D'}],'f = AB′ ∨ A′C′D′ ∨ BC′D'));
+     }},
+     {caption:'例 8-3-5（二）：四變數卡諾圖 2。1 集中在 B=1、D=0 的四格，圈成一個群組得 BD′。', run(canvas){
+       PF.kmap(canvas,cfg4(k2,[{ms:[4,6,12,14],color:C[0],name:'BD′'}],'f = BD′'));
+     }},
+     {caption:'例 8-3-5（三）：四變數卡諾圖 3。A′B′（m0–m3）與 B′D′（m0、m2、m8、m10）各圈一個四格群組。', run(canvas){
+       PF.kmap(canvas,cfg4(k3,[{ms:[0,1,2,3],color:C[0],name:'A′B′'},{ms:[0,2,8,10],color:C[1],name:'B′D′'}],'f = A′B′ ∨ B′D′'));
+     }}
    ]);
  }
 }
